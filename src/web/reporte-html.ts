@@ -220,7 +220,7 @@ export function renderReporte(rep: Reporte, opciones: { urlPublica: string; impr
   var d = ${jsonEnScript(datosMapa)};
   if (!window.L) { document.getElementById("mapa").textContent = "No se pudo cargar el mapa."; return; }
   var mapa = L.map("mapa", { scrollWheelZoom: false, zoomAnimation: !d.imprimir }).setView([d.centro.lat, d.centro.lng], 14);
-  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
     maxZoom: 19, attribution: "&copy; colaboradores de OpenStreetMap"
   }).addTo(mapa);
   if (d.isocrona) {

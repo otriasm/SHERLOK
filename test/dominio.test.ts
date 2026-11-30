@@ -81,6 +81,20 @@ describe("giros", () => {
     expect(tipoGenerador("Hospitales generales del sector público")).toBe("salud");
     expect(tipoGenerador("Comercio al por menor de ropa")).toBeNull();
   });
+
+  it("no confunde clases reales del DENUE que se parecen (validado en Roma Norte)", () => {
+    const abarrotes = reconocerGiro("abarrotes")!;
+    const papeleria = reconocerGiro("papeleria")!;
+    expect(esCompetencia(abarrotes, "Comercio al por mayor de abarrotes")).toBe(false);
+    expect(esCompetencia(abarrotes, "Comercio al por menor en tiendas de abarrotes, ultramarinos y misceláneas")).toBe(true);
+    expect(esCompetencia(papeleria, "Comercio al por mayor de artículos de papelería")).toBe(false);
+    expect(esCompetencia(papeleria, "Fabricación de productos de papelería")).toBe(false);
+    expect(tipoGenerador("Salones y clínicas de belleza y peluquerías")).toBeNull();
+    expect(tipoGenerador("Servicios de investigación de mercados y encuestas de opinión pública")).toBeNull();
+    expect(tipoGenerador("Alquiler de autobuses con chofer")).toBeNull();
+    expect(tipoGenerador("Transporte colectivo urbano y suburbano de pasajeros en metro")).toBe("transporte");
+    expect(tipoGenerador("Clínicas de consultorios médicos del sector público")).toBe("salud");
+  });
 });
 
 describe("nivel socioeconómico", () => {
@@ -128,6 +142,15 @@ describe("puntaje", () => {
     const saturada = calcularPuntaje({ ...base, densidad1km: 3.2 });
     const holgada = calcularPuntaje({ ...base, densidad1km: 0.8 });
     expect(holgada.total).toBeGreaterThan(saturada.total);
+  });
+
+  it("muchos competidores por habitante bajan el puntaje aunque la zona tenga buen mercado (caso Roma Norte)", () => {
+    // Cifras reales de una cafetería en Roma Norte: 283 cafeterías a 1 km y 25,547 habitantes.
+    const roma = calcularPuntaje({ ...base, competencia1km: 283, densidad1km: 90, densidadAnillo: 61.4, poblacion1km: 25_547, generadoresRelevantes: 539, nse: 83 });
+    const competencia = roma.componentes.find((c) => c.clave === "competencia")!;
+    expect(competencia.valor).toBeLessThan(25);
+    expect(competencia.explicacion).toMatch(/90 habitantes por competidor/);
+    expect(roma.veredicto).not.toBe("avanzar");
   });
 
   it("sin censo baja la confianza y avisa", () => {

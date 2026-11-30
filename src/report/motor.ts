@@ -10,6 +10,8 @@ import type { AlmacenReportes, Analitica, Censo, Directorio, ProveedorIsocronas,
 export const RADIO_CERCANO_M = 1_000;
 export const RADIO_AMPLIO_M = 2_000;
 export const MINUTOS_ISOCRONA = [5, 10, 15];
+/** Con esta población a 1 km o más, una respuesta del DENUE sin negocios se considera falla. */
+export const POBLACION_MINIMA_PARA_EXIGIR_NEGOCIOS = 1_000;
 
 export interface DependenciasMotor {
   directorio: Directorio;
@@ -59,11 +61,10 @@ export async function calcularHechos(s: SolicitudReporte, d: DependenciasMotor):
 
   // Una sola consulta al DENUE: todos los negocios a 2 km. Así la competencia a 1 km y la del
   // anillo de 1 a 2 km salen de la misma fuente y la comparación entre ambas no tiene sesgo.
-  const todos2km = await d.directorio.buscar(ubicacion, RADIO_AMPLIO_M, "todos").catch(() => {
-    throw new ErrorDirectorio("DENUE no disponible");
-  });
-
-  const [censo1km, isocrona] = await Promise.all([
+  const [todos2km, censo1km, isocrona] = await Promise.all([
+    d.directorio.buscar(ubicacion, RADIO_AMPLIO_M, "todos").catch(() => {
+      throw new ErrorDirectorio("DENUE no disponible");
+    }),
     d.censo.resumen(ubicacion, RADIO_CERCANO_M).catch((e: unknown) => {
       d.alAdvertir?.(`censo: ${String(e)}`);
       return null;
@@ -73,6 +74,12 @@ export async function calcularHechos(s: SolicitudReporte, d: DependenciasMotor):
       return null;
     }),
   ]);
+
+  // Cero negocios a 2 km donde el Censo dice que vive gente no es creíble: el DENUE a veces
+  // responde vacío por error. Mejor fallar que dar un veredicto con "0 competidores".
+  if (todos2km.length === 0 && (censo1km?.poblacion ?? 0) >= POBLACION_MINIMA_PARA_EXIGIR_NEGOCIOS) {
+    throw new ErrorDirectorio("DENUE respondió vacío en zona poblada");
+  }
 
   // Competencia: sin duplicados, filtrada por clase SCIAN.
   const competidores = new Map<string, Negocio & { distanciaM: number }>();
@@ -90,7 +97,7 @@ export async function calcularHechos(s: SolicitudReporte, d: DependenciasMotor):
   const sat = saturacionRelativa(densidad1km, densidadAnillo);
 
   // Entorno a 1 km
-  const dentro1km = todos2km.filter((n) => distanciaMetros(ubicacion, n.ubicacion) <= RADIO_CERCANO_M);
+  const dentro1km = todos2km.filter((n) => Math.round(distanciaMetros(ubicacion, n.ubicacion)) <= RADIO_CERCANO_M); // mismo redondeo que la competencia
   const porClase = new Map<string, number>();
   for (const n of dentro1km) porClase.set(n.clase, (porClase.get(n.clase) ?? 0) + 1);
   const principalesClases = [...porClase.entries()]

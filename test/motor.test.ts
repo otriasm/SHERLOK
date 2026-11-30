@@ -56,6 +56,14 @@ describe("motor de reportes", () => {
     await expect(calcularHechos(solicitud, dependencias({ directorio }))).rejects.toBeInstanceOf(ErrorDirectorio);
   });
 
+  it("no acepta cero negocios en una zona poblada (respuesta vacía falsa del DENUE)", async () => {
+    const vacio = dependencias({ directorio: new DirectorioFalso([]) });
+    await expect(calcularHechos(solicitud, vacio)).rejects.toBeInstanceOf(ErrorDirectorio);
+    // Sin población registrada (p. ej. zona rural o sin censo) sí puede no haber negocios.
+    const rural = dependencias({ directorio: new DirectorioFalso([]), censo: new CensoFalso(null) });
+    expect((await calcularHechos(solicitud, rural)).competencia.en1km).toBe(0);
+  });
+
   it("guarda el reporte y registra analítica sin datos personales", async () => {
     const d = dependencias();
     const r = await generarReporte(solicitud, d);

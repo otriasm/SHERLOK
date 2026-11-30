@@ -14,6 +14,9 @@ export const PESOS = {
 
 export const UMBRALES = { avanzar: 65, negociar: 45 } as const;
 
+/** Habitantes por competidor a 1 km que equivalen a 0 y a 100 en la parte absoluta de competencia. */
+export const HAB_POR_COMPETIDOR = { min: 100, max: 3_000 } as const;
+
 export interface EntradaPuntaje {
   competencia1km: number;
   /** Negocios competidores por km² dentro de 1 km y en el anillo de 1 a 2 km. */
@@ -57,19 +60,29 @@ export function calcularPuntaje(e: EntradaPuntaje): Puntaje {
       "No aparece competencia directa a 1 km. Puede ser una oportunidad o una señal de poca demanda: conviene verificar en campo.",
     );
   } else {
+    // Relativa: ¿hay más o menos competencia que en los alrededores?
     const r = sat ?? 1;
-    const valor = Math.round(100 * acotar((2 - r) / 1.5));
+    const relativa = 100 * acotar((2 - r) / 1.5);
+    // Absoluta: habitantes por competidor, en escala logarítmica de 100 (saturado) a 3,000 (holgado).
+    // Hipótesis de calibración: ajustar con más zonas reales. Sin censo, solo cuenta la relativa.
+    const hpc = e.poblacion1km !== null && e.poblacion1km > 0 ? e.poblacion1km / e.competencia1km : null;
+    const absoluta = hpc === null ? null : 100 * acotar(Math.log(hpc / HAB_POR_COMPETIDOR.min) / Math.log(HAB_POR_COMPETIDOR.max / HAB_POR_COMPETIDOR.min));
+    const valor = Math.round(absoluta === null ? relativa : (relativa + absoluta) / 2);
+    const textoRelativo =
+      r <= 0.9
+        ? "Hay menos competencia cerca que en los alrededores"
+        : r <= 1.2
+          ? "La competencia cercana es parecida a la de los alrededores"
+          : "La zona está más saturada que sus alrededores";
     componentes.push({
       clave: "competencia",
       nombre: "Competencia",
       peso: PESOS.competencia,
       valor,
       explicacion:
-        r <= 0.9
-          ? "Hay menos competencia cerca que en los alrededores."
-          : r <= 1.2
-            ? "La competencia cercana es parecida a la de los alrededores."
-            : "La zona está más saturada que sus alrededores.",
+        hpc === null
+          ? `${textoRelativo}.`
+          : `${textoRelativo}; hay ${formatoEntero(hpc)} habitantes por competidor a 1 km.`,
     });
   }
 

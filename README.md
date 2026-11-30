@@ -46,6 +46,16 @@ npm run dev
 
 Para cargar el Censo, sigue `docs/datos-inegi.md`.
 
+Detrás de un proxy HTTPS (por ejemplo, en un entorno de nube con red limitada), el `fetch` de Node no usa `HTTPS_PROXY` por su cuenta: arranca con `NODE_USE_ENV_PROXY=1` (Node 22.21 o superior).
+
+### Lo que se aprendió en la primera prueba con datos reales (CDMX, 30 nov 2026)
+
+- **El DENUE exige 4 o más decimales en las coordenadas.** Con `19.357` responde "No hay resultados." y con `19.3570` trae 3,090 negocios. El adaptador manda siempre 6 decimales.
+- Sin resultados, la API responde texto plano ("No hay resultados."), no JSON.
+- Una consulta "todos" a 2 km en Roma Norte trae ~19 mil negocios (~14 MB) y tarda de 3 a 20 segundos. Por eso el límite de tiempo es de 45 s y hay un reintento ante fallas de red.
+- Las clases de los 16 giros y 7 generadores se validaron contra las 631 clases reales de Roma Norte. Se corrigieron los casos donde un giro atrapaba clases ajenas (mayoristas de abarrotes y papelería, "clínicas de belleza" como salud, "investigación de mercados" como comercio, renta de autobuses como transporte).
+- Censo CDMX: 2,431 de 2,433 AGEB unidas a su polígono; población total de 9,138,524 personas.
+
 | Variable | ¿Obligatoria? | Para qué |
 |---|---|---|
 | `DENUE_TOKEN` | Sí (salvo demo) | Negocios del DENUE |

@@ -15,6 +15,17 @@ export interface OpcionesDenue {
   base?: string;
   fetch?: typeof fetch;
   timeoutMs?: number;
+  /** Reintentos ante falla de red o 5xx (por defecto 1). */
+  reintentos?: number;
+}
+
+/**
+ * La API del DENUE responde "No hay resultados." si la coordenada trae menos de 4 decimales
+ * (comprobado: 19.357 → vacío; 19.3570 → 3,090 negocios). JavaScript recorta los ceros finales,
+ * así que siempre se envían 6 decimales.
+ */
+export function coordenadaDenue(valor: number): string {
+  return valor.toFixed(6);
 }
 
 /** Registro tal como lo devuelve el DENUE (solo los campos que usamos). */
@@ -38,21 +49,61 @@ export class DenueDirectorio implements Directorio {
   constructor(private readonly opciones: OpcionesDenue) {
     this.base = opciones.base ?? DENUE_BASE;
     this.fetchFn = opciones.fetch ?? fetch;
-    this.timeoutMs = opciones.timeoutMs ?? 20_000;
+    // Una zona densa (Roma Norte, 2 km) son ~19 mil negocios y ~14 MB: tarda de 4 a 20+ segundos.
+    this.timeoutMs = opciones.timeoutMs ?? 45_000;
   }
 
+  /** Un reintento ante falla de red, tiempo agotado o error 5xx. Una respuesta vacía no se reintenta. */
   async buscar(centro: LatLng, radioM: number, condicion: string): Promise<Negocio[]> {
+    const intentos = 1 + (this.opciones.reintentos ?? 1);
+    let ultimo: unknown;
+    for (let i = 0; i < intentos; i++) {
+      try {
+        return await this.buscarUnaVez(centro, radioM, condicion);
+      } catch (e) {
+        ultimo = e;
+        if (e instanceof ErrorDenueDefinitivo) throw e;
+      }
+    }
+    throw ultimo;
+  }
+
+  private async buscarUnaVez(centro: LatLng, radioM: number, condicion: string): Promise<Negocio[]> {
     const metros = Math.min(Math.round(radioM), DENUE_RADIO_MAXIMO_M);
     const cond = encodeURIComponent(condicion.trim() || "todos");
-    const url = `${this.base}/Buscar/${cond}/${centro.lat},${centro.lng}/${metros}/${this.opciones.token}`;
-    const resp = await this.fetchFn(url, { signal: AbortSignal.timeout(this.timeoutMs) });
-    if (!resp.ok) {
-      // El token va en la URL: nunca lo incluimos en el mensaje de error.
-      throw new Error(`DENUE respondió ${resp.status}`);
+    const url = `${this.base}/Buscar/${cond}/${coordenadaDenue(centro.lat)},${coordenadaDenue(centro.lng)}/${metros}/${this.opciones.token}`;
+    let resp: Response;
+    try {
+      resp = await this.fetchFn(url, { signal: AbortSignal.timeout(this.timeoutMs) });
+    } catch (e) {
+      // Nunca propagar el error original: puede incluir la URL con el token.
+      throw new Error(e instanceof Error && e.name === "TimeoutError" ? "DENUE tardó demasiado" : "Sin conexión con el DENUE");
     }
-    const datos: unknown = await resp.json();
-    return parsearRespuestaDenue(datos);
+    if (!resp.ok) {
+      const mensaje = `DENUE respondió ${resp.status}`;
+      throw resp.status >= 500 ? new Error(mensaje) : new ErrorDenueDefinitivo(mensaje);
+    }
+    return parsearCuerpoDenue(await resp.text());
   }
+}
+
+/** Errores que no se arreglan reintentando (token inválido, petición mal formada). */
+export class ErrorDenueDefinitivo extends Error {}
+
+/**
+ * Sin resultados, el DENUE responde 200 con el texto plano "No hay resultados." en lugar de JSON
+ * (comprobado en la API real). Eso es una zona vacía, no una falla.
+ */
+export function parsearCuerpoDenue(cuerpo: string): Negocio[] {
+  const texto = cuerpo.trim();
+  if (texto === "" || /^no hay resultados/i.test(texto)) return [];
+  let datos: unknown;
+  try {
+    datos = JSON.parse(texto);
+  } catch {
+    throw new Error("DENUE respondió algo que no es JSON");
+  }
+  return parsearRespuestaDenue(datos);
 }
 
 /** El DENUE responde un arreglo; sin resultados a veces responde un objeto o arreglo vacío. */
