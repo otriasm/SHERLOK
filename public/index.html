@@ -18,6 +18,8 @@
         <a href="#que-incluye">Qué incluye</a>
         <a href="/comparar">Comparador</a>
         <a href="/calculadora">Calculadora</a>
+        <a href="#precios">Precios</a>
+        <a href="/cuenta">Mi cuenta</a>
       </nav>
     </div>
   </header>
@@ -95,6 +97,58 @@
       </div>
     </section>
 
+    <section class="seccion" id="precios">
+      <div class="contenedor apilado">
+        <div>
+          <span class="etiqueta">Precios</span>
+          <h2>Empieza gratis. Paga solo por el detalle que necesitas.</h2>
+          <p class="tenue">Sin suscripciones. Precios en pesos con IVA incluido. Paga con tarjeta u OXXO.</p>
+        </div>
+        <div class="dos-col">
+          <div class="tarjeta">
+            <h3>Reporte básico · Gratis</h3>
+            <ul class="lista">
+              <li>Veredicto y puntaje de 0 a 100, con el cálculo a la vista</li>
+              <li>Competidores a 1 y 2 km, población y nivel socioeconómico</li>
+              <li>Señales a favor y riesgos</li>
+            </ul>
+          </div>
+          <div class="tarjeta">
+            <h3>Reporte completo · 1 crédito</h3>
+            <ul class="lista">
+              <li>Todo lo del básico, más:</li>
+              <li>Nombre, distancia y tamaño de cada competidor, en el mapa</li>
+              <li>Generadores de flujo, entorno y giros con menos competencia</li>
+              <li>Siguientes pasos y descarga en PDF</li>
+            </ul>
+            <p class="tenue" style="font-size:.9rem">Tu primer reporte completo es gratis al crear tu cuenta.</p>
+          </div>
+        </div>
+        <div class="rejilla" id="paquetes-landing"></div>
+      </div>
+    </section>
+
+    <section class="seccion alterna" id="empresas">
+      <div class="contenedor dos-col">
+        <div>
+          <span class="etiqueta">Para empresas</span>
+          <h2>Sherlok en tu sistema, por API</h2>
+          <p>Franquicias, inmobiliarias comerciales, asesores y financieras: genera reportes desde tu CRM o tu proceso de prospección. Cada reporte por API usa 1 crédito y llega completo en JSON.</p>
+          <a class="boton secundario" href="/cuenta#api">Obtener llave de API</a>
+        </div>
+        <div class="tarjeta">
+<pre style="margin:0;overflow-x:auto;font-size:.85rem"><code>POST /api/v1/reportes
+Authorization: Bearer sk_sherlok_…
+
+{ "giro": "farmacia",
+  "lat": 19.4326, "lng": -99.1332 }
+
+→ 201 { puntaje, veredicto, competencia,
+        poblacion, nse, generadores, … }</code></pre>
+        </div>
+      </div>
+    </section>
+
     <section class="seccion" id="fuentes">
       <div class="contenedor">
         <span class="etiqueta">Fuentes</span>
@@ -108,7 +162,7 @@
   <footer class="pie">
     <div class="contenedor">
       <span>© 2026 trias.lab · Sherlok</span>
-      <span>Hecho en México con datos del INEGI</span>
+      <span><a href="/terminos">Términos</a> · <a href="/privacidad">Privacidad</a> · Hecho en México con datos del INEGI</span>
     </div>
   </footer>
 
@@ -124,6 +178,20 @@
         o.value = g.nombre;
         lista.appendChild(o);
       }
+    }).catch(() => {});
+
+    fetch("/api/planes").then((r) => r.json()).then(({ paquetes }) => {
+      const pesos = (c) => (c / 100).toLocaleString("es-MX", { style: "currency", currency: "MXN", maximumFractionDigits: 0 });
+      document.getElementById("paquetes-landing").replaceChildren(...paquetes.map((p) => {
+        const d = document.createElement("div");
+        d.className = "tarjeta paquete" + (p.destacado ? " destacado" : "");
+        const h = Object.assign(document.createElement("h3"), { textContent: p.nombre });
+        const precio = Object.assign(document.createElement("p"), { className: "precio", textContent: pesos(p.precioCentavos) });
+        const u = Object.assign(document.createElement("p"), { className: "tenue", textContent: `${pesos(Math.round(p.precioCentavos / p.creditos))} por reporte · ${p.descripcion}` });
+        const a = Object.assign(document.createElement("a"), { className: "boton", href: "/cuenta#comprar", textContent: "Comprar" });
+        d.append(h, precio, u, a);
+        return d;
+      }));
     }).catch(() => {});
 
     form.addEventListener("submit", async (ev) => {

@@ -18,6 +18,16 @@
 **Puntaje (0–100)**, con todos los pesos a la vista en `src/domain/puntaje.ts`:
 competencia 40%, mercado 25%, generadores 20% y afinidad socioeconómica 15%. Con 65 o más el veredicto es avanzar; de 45 a 64, negociar; con menos de 45, buscar otra zona.
 
+## Cómo se cobra
+
+- **Gratis:** reporte básico con veredicto, puntaje, cifras clave, señales y riesgos.
+- **1 crédito:** reporte completo (competidores con nombre en el mapa, generadores, entorno, oportunidades, siguientes pasos y PDF). La primera cuenta trae 1 crédito de regalo.
+- **Paquetes:** 1 por $249, 3 por $599 y 10 por $1,490 MXN (en `src/domain/planes.ts`). Pago con Stripe: tarjeta u OXXO.
+- **API para empresas:** 1 crédito por reporte completo en JSON.
+- Cuentas sin contraseña (enlace por correo con Resend). Datos en SQLite (`BASE_DATOS`).
+
+Pasos para activarlo: **`docs/cobrar.md`**.
+
 Además incluye:
 - **Comparador** de 2 a 3 ubicaciones (`/comparar`).
 - **Calculadora** de punto de equilibrio y recuperación (`/calculadora`).
@@ -63,13 +73,23 @@ Detrás de un proxy HTTPS (por ejemplo, en un entorno de nube con red limitada),
 | `GOOGLE_MAPS_API_KEY` | Opcional | Buscar por dirección escrita. Sin ella se aceptan enlaces de Maps y coordenadas |
 | `ORS_API_KEY` | Opcional | Isócronas a pie |
 | `ANTHROPIC_API_KEY` | Opcional | Redacción con Claude. Sin ella se usa la plantilla |
+| `RESEND_API_KEY` | Para cobrar | Correos con el enlace para entrar |
+| `STRIPE_SECRET_KEY` + `STRIPE_WEBHOOK_SECRET` | Para cobrar | Pagos con tarjeta y OXXO |
+| `BASE_DATOS` | — | Archivo SQLite (por defecto `data/sherlok.db`). Respáldalo |
 
 ## API
 
 | Método | Ruta | Cuerpo / respuesta |
 |---|---|---|
 | `POST` | `/api/reportes` | `{ giro, ubicacion }` o `{ giro, lat, lng }` → `{ id, url, veredicto, puntaje }` |
-| `GET` | `/api/reportes/:id` | Reporte completo en JSON |
+| `GET` | `/api/reportes/:id` | Reporte en JSON (básico o completo según esté desbloqueado) |
+| `POST` | `/api/reportes/:id/desbloquear` | Gasta 1 crédito (requiere sesión) |
+| `POST` | `/api/acceso` · `GET /entrar/:token` | Enlace mágico por correo · canje y sesión |
+| `GET` | `/api/cuenta` · `POST /api/salir` | Saldo y mis reportes · cerrar sesión |
+| `GET` | `/api/planes` · `POST /api/checkout` | Paquetes · página de pago de Stripe |
+| `POST` | `/webhooks/stripe` | Acredita créditos (firma verificada, idempotente) |
+| `POST` | `/api/llaves` | Genera llave de API (revoca la anterior) |
+| `POST` | `/api/v1/reportes` · `GET /api/v1/saldo` | API para empresas con `Authorization: Bearer sk_sherlok_…` |
 | `POST` | `/api/comparar` | `{ giro, ubicaciones: [2 a 3] }` → ranking |
 | `POST` | `/api/calculadora` | Punto de equilibrio y recuperación |
 | `GET` | `/api/giros` | Catálogo de giros |
@@ -81,10 +101,12 @@ Detrás de un proxy HTTPS (por ejemplo, en un entorno de nube con red limitada),
 Puertos y adaptadores, igual que Conta:
 
 ```
-src/domain/      reglas puras: geo, giros (SCIAN), NSE, puntaje, verificación de cifras, calculadora
+src/domain/      reglas puras: geo, giros (SCIAN), NSE, puntaje, verificación de cifras, calculadora,
+                 planes (precios) y acceso (qué ve el básico y qué el completo)
 src/report/      motor que arma el reporte + resolución de ubicación + plantilla de texto
 src/ports.ts     interfaces: Directorio, Censo, Geocodificador, Isocronas, Redactor, Almacén, PDF, Analítica
-src/adapters/    DENUE, Censo en memoria, Google Geocoding, OpenRouteService, Claude, Playwright, demo
+src/adapters/    DENUE, Censo en memoria, Google Geocoding, OpenRouteService, Claude, Playwright, demo,
+                 SQLite (reportes, cuentas, créditos), Stripe, Resend, pagos simulados (solo demo)
 src/http/        Fastify: API, páginas y límite por IP
 src/web/         HTML del reporte (servidor)
 public/          landing, comparador, calculadora y estilos
@@ -95,8 +117,8 @@ db/migrations/   esquema Postgres + PostGIS para producción
 ## Siguientes pasos
 
 1. **Primera prueba real**: token del DENUE + Censo de CDMX. Validar en 5 o 10 zonas conocidas que la competencia por clase SCIAN cuadre con lo que se ve en la calle, y ajustar `claseDenue` y `nseObjetivo` en `src/domain/giros.ts`.
-2. **Persistencia**: `AlmacenReportes` y `Censo` sobre Postgres/PostGIS (`db/migrations/001_init.sql`), por ejemplo en Supabase.
-3. **Cuentas y cobro**: Supabase Auth, 1 reporte gratis y paquetes con Stripe, Mercado Pago u OXXO Pay.
+2. **Activar el cobro**: Stripe, Resend, hospedaje con disco persistente y textos legales (`docs/cobrar.md`).
+3. **Escalar**: con varias instancias, `AlmacenReportes`, `Cuentas` y `Censo` sobre Postgres/PostGIS (`db/migrations/001_init.sql`).
 4. **Canal WhatsApp**: reutilizar el adaptador de WhatsApp Cloud API de Conta. El usuario manda un pin y el giro, y recibe el enlace del reporte.
 5. **Tráfico vehicular** (TomTom u otra fuente) como quinto componente del puntaje.
 6. **Mapa de oportunidad**: un mapa de calor por AGEB de habitantes por negocio para un giro en toda la ciudad.

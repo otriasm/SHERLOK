@@ -160,3 +160,12 @@ ul.lista li { margin-bottom: 6px; }
   body { background: #fff; }
   .tarjeta { box-shadow: none; break-inside: avoid; }
 }
+
+/* Monetización */
+.paquete { display: flex; flex-direction: column; gap: 6px; }
+.paquete .boton { margin-top: auto; }
+.paquete.destacado { border: 2px solid var(--acento); }
+.paquete.destacado::before { content: "Más elegido"; align-self: flex-start; font-size: 0.75rem; font-weight: 700; color: var(--acento-fuerte); background: var(--acento-fondo); padding: 2px 10px; border-radius: 999px; }
+.precio { font-family: "Space Grotesk", sans-serif; font-size: 2rem; font-weight: 700; margin: 0; }
+.bloqueo { border: 2px dashed var(--acento); background: linear-gradient(180deg, var(--acento-fondo), var(--superficie) 60%); }
+#aviso.error { color: var(--rojo); background: var(--rojo-fondo); }

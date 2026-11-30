@@ -1,7 +1,7 @@
 import { COMPONENTES_NSE } from "../domain/nse.js";
 import { formatoEntero, formatoPorcentaje } from "../domain/texto.js";
-import type { Reporte } from "../domain/tipos.js";
-import { AVISO_LEGAL, CONFIANZA, MARCA, VEREDICTOS } from "../messages/catalog.js";
+import { SECCIONES_BLOQUEADAS, type VistaReporte } from "../domain/acceso.js";
+import { AVISO_LEGAL, BLOQUEO, CONFIANZA, MARCA, VEREDICTOS } from "../messages/catalog.js";
 
 /** Escapa texto para insertarlo en HTML. Todo lo que viene del DENUE o del usuario pasa por aquí. */
 export function esc(texto: unknown): string {
@@ -34,7 +34,44 @@ function medidor(total: number): string {
 const lista = (items: string[]): string =>
   items.length ? `<ul class="lista">${items.map((i) => `<li>${esc(i)}</li>`).join("")}</ul>` : `<p class="tenue">Sin elementos.</p>`;
 
-export function renderReporte(rep: Reporte, opciones: { urlPublica: string; imprimir?: boolean }): string {
+function tarjetaBloqueo(): string {
+  return `<section class="tarjeta bloqueo" id="desbloquear">
+    <span class="etiqueta">🔒 Reporte completo</span>
+    <h2>${esc(BLOQUEO.titulo)}</h2>
+    <p>${esc(BLOQUEO.detalle)}</p>
+    ${lista(SECCIONES_BLOQUEADAS)}
+    <div class="acciones" style="margin-top:16px">
+      <button class="boton" type="button" id="boton-desbloquear">${esc(BLOQUEO.boton)}</button>
+      <a class="boton secundario" href="/cuenta#comprar">Ver paquetes</a>
+    </div>
+    <p class="tenue" style="font-size:.9rem;margin-top:10px">${esc(BLOQUEO.bienvenida)}</p>
+    <p id="error-desbloqueo" class="error" role="alert" hidden></p>
+  </section>`;
+}
+
+function scriptDesbloqueo(id: string): string {
+  return `<script>
+(function () {
+  var boton = document.getElementById("boton-desbloquear");
+  if (!boton) return;
+  var volver = encodeURIComponent("/r/" + ${jsonEnScript(id)} + "#desbloquear");
+  boton.addEventListener("click", async function () {
+    boton.disabled = true;
+    var r = await fetch("/api/reportes/" + ${jsonEnScript(id)} + "/desbloquear", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+    if (r.status === 401) { location.href = "/cuenta?volver=" + volver; return; }
+    if (r.status === 402) { location.href = "/cuenta?volver=" + volver + "#comprar"; return; }
+    if (r.ok) { location.hash = ""; location.reload(); return; }
+    var d = await r.json().catch(function () { return {}; });
+    var e = document.getElementById("error-desbloqueo");
+    e.textContent = d.error || "No se pudo desbloquear. Intenta de nuevo.";
+    e.hidden = false;
+    boton.disabled = false;
+  });
+})();
+</script>`;
+}
+
+export function renderReporte(rep: VistaReporte, opciones: { urlPublica: string; imprimir?: boolean }): string {
   const h = rep.hechos;
   const n = rep.narrativa;
   const v = VEREDICTOS[h.puntaje.veredicto];
@@ -85,7 +122,7 @@ export function renderReporte(rep: Reporte, opciones: { urlPublica: string; impr
     </div>
     <div class="acciones no-imprimir" style="margin-top:12px">
       <a class="boton" href="https://wa.me/?text=${encodeURIComponent(textoCompartir)}" target="_blank" rel="noopener">Compartir por WhatsApp</a>
-      <a class="boton secundario" href="/r/${esc(rep.id)}.pdf">Descargar PDF</a>
+      ${rep.completo ? `<a class="boton secundario" href="/r/${esc(rep.id)}.pdf">Descargar PDF</a>` : `<a class="boton secundario" href="#desbloquear">Ver reporte completo</a>`}
       <a class="boton secundario" href="/comparar">Comparar con otras zonas</a>
     </div>
   </section>
@@ -114,7 +151,7 @@ export function renderReporte(rep: Reporte, opciones: { urlPublica: string; impr
 
   <section class="tarjeta">
     <h2>Mapa</h2>
-    <p class="tenue">Punto analizado, radios de 1 y 2 km, competidores${h.isocrona ? ` y alcance a pie de ${h.isocrona.minutos.join(", ")} minutos` : ""}.</p>
+    <p class="tenue">Punto analizado, radios de 1 y 2 km${rep.completo ? ", competidores" : ""}${h.isocrona ? ` y alcance a pie de ${h.isocrona.minutos.join(", ")} minutos` : ""}.</p>
     <div id="mapa" class="mapa" role="img" aria-label="Mapa de la zona con competidores"></div>
   </section>
 
@@ -135,7 +172,9 @@ export function renderReporte(rep: Reporte, opciones: { urlPublica: string; impr
     ${h.puntaje.avisos.length ? `<h3 style="margin-top:16px">Avisos</h3>${lista(h.puntaje.avisos)}` : ""}
   </section>
 
-  <section class="dos-col">
+  ${rep.completo ? "" : tarjetaBloqueo()}
+
+  ${rep.completo ? `<section class="dos-col">
     <div class="tarjeta">
       <h2>Competencia más cercana</h2>
       ${
@@ -164,7 +203,7 @@ export function renderReporte(rep: Reporte, opciones: { urlPublica: string; impr
           : `<p class="tenue">No se encontraron generadores de flujo en el DENUE a 1 km.</p>`
       }
     </div>
-  </section>
+  </section>` : ""}
 
   <section class="dos-col">
     <div class="tarjeta">
@@ -183,7 +222,7 @@ export function renderReporte(rep: Reporte, opciones: { urlPublica: string; impr
           : `<p>Todavía no hay datos del Censo cargados para esta zona.</p>`
       }
     </div>
-    <div class="tarjeta">
+    ${rep.completo ? `<div class="tarjeta">
       <h2>Entorno comercial a 1 km</h2>
       <p>${formatoEntero(h.entorno.negocios1km)} negocios registrados en el DENUE.</p>
       ${h.entorno.principalesClases.length ? `<ul class="lista">${h.entorno.principalesClases.map((c) => `<li>${esc(c.clase)}: ${formatoEntero(c.cantidad)}</li>`).join("")}</ul>` : ""}
@@ -198,13 +237,13 @@ export function renderReporte(rep: Reporte, opciones: { urlPublica: string; impr
               .join("")}</ul>`
           : ""
       }
-    </div>
+    </div>` : `<div class="tarjeta"><h2>Entorno comercial a 1 km</h2><p>${formatoEntero(h.entorno.negocios1km)} negocios registrados en el DENUE.</p><p class="tenue">El desglose por actividad y los giros con menos competencia vienen en el reporte completo.</p></div>`}
   </section>
 
-  <section class="tarjeta">
+  ${rep.completo ? `<section class="tarjeta">
     <h2>Siguientes pasos</h2>
     ${lista(n.siguientesPasos)}
-  </section>
+  </section>` : ""}
 
   <section class="tarjeta">
     <h2>Fuentes y límites</h2>
@@ -214,6 +253,7 @@ export function renderReporte(rep: Reporte, opciones: { urlPublica: string; impr
 
 </div>
 </main>
+${rep.completo ? "" : scriptDesbloqueo(rep.id)}
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script>
 (function () {

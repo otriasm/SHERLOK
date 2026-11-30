@@ -43,9 +43,77 @@ export interface Redactor {
   redactar(hechos: Hechos): Promise<Narrativa>;
 }
 
+export interface ResumenReporte {
+  id: string;
+  creadoEn: string;
+  giro: string;
+  direccion: string;
+  puntaje: number;
+  veredicto: string;
+  completo: boolean;
+}
+
 export interface AlmacenReportes {
-  guardar(reporte: Reporte): Promise<void>;
+  /** `usuarioId` = quien lo pidió, si había sesión (para "Mis reportes"). */
+  guardar(reporte: Reporte, usuarioId?: string | null): Promise<void>;
   obtener(id: string): Promise<Reporte | null>;
+  /** Un reporte desbloqueado se ve completo para cualquiera que tenga el enlace. */
+  estaDesbloqueado(id: string): Promise<boolean>;
+  deUsuario(usuarioId: string, limite?: number): Promise<ResumenReporte[]>;
+}
+
+export interface Usuario {
+  id: string;
+  email: string;
+  creadoEn: string;
+}
+
+export type ResultadoDesbloqueo = "desbloqueado" | "ya_estaba" | "sin_creditos" | "no_existe";
+
+/** Cuentas, sesiones y créditos. Todas las operaciones de saldo son atómicas e idempotentes. */
+export interface Cuentas {
+  /** Crea un enlace de acceso de un solo uso (15 min). Devuelve el token en claro para mandarlo por correo. */
+  crearEnlaceAcceso(email: string): Promise<string>;
+  /** Canjea el enlace: crea la cuenta si no existía (con créditos de bienvenida). null si no sirve. */
+  canjearEnlaceAcceso(token: string): Promise<{ usuario: Usuario; nuevo: boolean } | null>;
+  crearSesion(usuarioId: string): Promise<string>;
+  usuarioDeSesion(token: string): Promise<Usuario | null>;
+  cerrarSesion(token: string): Promise<void>;
+
+  saldo(usuarioId: string): Promise<number>;
+  /** Suma créditos una sola vez por `referencia` (p. ej. el id de la sesión de pago). false si ya se había aplicado. */
+  acreditar(usuarioId: string, creditos: number, motivo: string, referencia: string): Promise<boolean>;
+  /** Gasta 1 crédito y desbloquea el reporte, en una sola transacción. */
+  desbloquearReporte(usuarioId: string, reporteId: string): Promise<ResultadoDesbloqueo>;
+  /** Gasta 1 crédito por un reporte hecho por API (referencia = id del reporte). */
+  cobrarReporteApi(usuarioId: string, reporteId: string): Promise<boolean>;
+
+  /** Llave de API: se muestra en claro solo al crearla; se guarda su hash. */
+  crearLlaveApi(usuarioId: string): Promise<string>;
+  usuarioDeLlaveApi(llave: string): Promise<Usuario | null>;
+  revocarLlavesApi(usuarioId: string): Promise<void>;
+}
+
+export interface SolicitudCheckout {
+  usuario: Usuario;
+  paqueteId: string;
+  urlExito: string;
+  urlCancelacion: string;
+}
+
+export type EventoPago =
+  | { tipo: "pagado"; eventoId: string; referencia: string; usuarioId: string; paqueteId: string; montoCentavos: number; moneda: string }
+  | { tipo: "ignorado"; eventoId: string };
+
+export interface Pagos {
+  /** Crea la página de pago y devuelve su URL. */
+  crearCheckout(s: SolicitudCheckout): Promise<string>;
+  /** Verifica la firma del webhook e interpreta el evento. Lanza error si la firma no es válida. */
+  interpretarWebhook(cuerpoCrudo: string, encabezadoFirma: string | undefined): EventoPago;
+}
+
+export interface Correo {
+  enviarEnlaceAcceso(email: string, url: string): Promise<void>;
 }
 
 /** Genera el PDF de una URL del propio servidor. */

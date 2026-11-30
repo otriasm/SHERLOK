@@ -35,7 +35,7 @@ export interface SolicitudReporte {
 export class ErrorDirectorio extends Error {}
 
 /** Arma un reporte completo: consulta fuentes, calcula hechos y puntaje, redacta y guarda. */
-export async function generarReporte(s: SolicitudReporte, d: DependenciasMotor): Promise<Reporte> {
+export async function generarReporte(s: SolicitudReporte, d: DependenciasMotor, usuarioId: string | null = null): Promise<Reporte> {
   const inicio = Date.now();
   const hechos = await calcularHechos(s, d);
   const narrativa = await d.redactor.redactar(hechos);
@@ -45,12 +45,13 @@ export async function generarReporte(s: SolicitudReporte, d: DependenciasMotor):
     hechos,
     narrativa,
   };
-  await d.almacen.guardar(reporte);
+  await d.almacen.guardar(reporte, usuarioId);
   d.analitica.evento("reporte_generado", {
     giro: s.giro.id,
     veredicto: hechos.puntaje.veredicto,
     confianza: hechos.puntaje.confianza,
     redaccion: narrativa.origen,
+    con_cuenta: usuarioId !== null,
     ms: Date.now() - inicio,
   });
   return reporte;
