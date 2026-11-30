@@ -1,3 +1,4 @@
+import { percentil } from "./calibracion.js";
 import type { ComponentePuntaje, Confianza, Puntaje, Veredicto } from "./tipos.js";
 import { formatoEntero } from "./texto.js";
 
@@ -14,6 +15,9 @@ export const PESOS = {
 
 export const UMBRALES = { avanzar: 65, negociar: 45 } as const;
 
+/** Habitantes por competidor a 1 km que equivalen a 0 y a 100 en la parte absoluta de competencia. */
+export const HAB_POR_COMPETIDOR = { min: 100, max: 3_000 } as const;
+
 export interface EntradaPuntaje {
   competencia1km: number;
   /** Negocios competidores por km² dentro de 1 km y en el anillo de 1 a 2 km. */
@@ -25,6 +29,26 @@ export interface EntradaPuntaje {
   nse: number | null;
   nseObjetivo: [number, number];
   agebsConDato: number;
+  /**
+   * Distribuciones de la ciudad para este giro (cuantiles de `Calibracion`). Si están, cada medida
+   * se puntúa como percentil frente a zonas reales; si no, se usan las escalas fijas de respaldo.
+   */
+  calibracion?: {
+    region: string;
+    habitantesPorCompetidor: number[];
+    generadoresRelevantes: number[];
+    poblacion1km: number[];
+  };
+}
+
+/**
+ * Compara contra la ciudad en lenguaje natural. En los extremos evita "más que el 0%" o "el 100%".
+ * `alto`/`bajo`: cómo se llama el extremo de arriba y de abajo para esa medida.
+ */
+export function comparacionCiudad(p: number, region: string, comparativo: string, alto: string, bajo: string): string {
+  if (p >= 95) return `: de las zonas ${alto} de ${region}`;
+  if (p <= 5) return `: de las zonas ${bajo} de ${region}`;
+  return `: ${comparativo} el ${p}% de las zonas de ${region}`;
 }
 
 const acotar = (x: number): number => Math.max(0, Math.min(1, x));
@@ -45,7 +69,31 @@ export function calcularPuntaje(e: EntradaPuntaje): Puntaje {
 
   // 1) Competencia
   const sat = saturacionRelativa(e.densidad1km, e.densidadAnillo);
-  if (e.competencia1km === 0) {
+  const cal = e.calibracion;
+  const pobOk = e.poblacion1km !== null && e.poblacion1km > 0;
+  if (cal && pobOk) {
+    // Relativa (vs. alrededores) + absoluta (habitantes por competidor vs. zonas reales de la ciudad).
+    // +1 = el propio negocio; es la misma fórmula con que se calibró.
+    const r = sat ?? 1;
+    const relativa = 100 * acotar((2 - r) / 1.5);
+    const hpc = Math.round(e.poblacion1km! / (e.competencia1km + 1));
+    const pct = percentil(hpc, cal.habitantesPorCompetidor);
+    const valor = Math.round(pct === null ? relativa : (relativa + pct) / 2);
+    const textoRelativo =
+      r <= 0.9 ? "Menos competencia que en los alrededores" : r <= 1.2 ? "Competencia parecida a la de los alrededores" : "Más saturada que sus alrededores";
+    componentes.push({
+      clave: "competencia",
+      nombre: "Competencia",
+      peso: PESOS.competencia,
+      valor,
+      explicacion: `${textoRelativo}. ${formatoEntero(hpc)} habitantes por negocio del giro a 1 km${
+        pct === null ? "" : comparacionCiudad(pct, cal.region, "más holgado que", "más holgadas", "más saturadas")
+      }.`,
+    });
+    if (e.competencia1km === 0) {
+      avisos.push("No aparece competencia directa a 1 km. Puede ser una oportunidad o una señal de poca demanda: conviene verificar en campo.");
+    }
+  } else if (e.competencia1km === 0) {
     componentes.push({
       clave: "competencia",
       nombre: "Competencia",
@@ -57,45 +105,62 @@ export function calcularPuntaje(e: EntradaPuntaje): Puntaje {
       "No aparece competencia directa a 1 km. Puede ser una oportunidad o una señal de poca demanda: conviene verificar en campo.",
     );
   } else {
+    // Relativa: ¿hay más o menos competencia que en los alrededores?
     const r = sat ?? 1;
-    const valor = Math.round(100 * acotar((2 - r) / 1.5));
+    const relativa = 100 * acotar((2 - r) / 1.5);
+    // Absoluta: habitantes por competidor, en escala logarítmica de 100 (saturado) a 3,000 (holgado).
+    // Hipótesis de calibración: ajustar con más zonas reales. Sin censo, solo cuenta la relativa.
+    const hpc = e.poblacion1km !== null && e.poblacion1km > 0 ? e.poblacion1km / e.competencia1km : null;
+    const absoluta = hpc === null ? null : 100 * acotar(Math.log(hpc / HAB_POR_COMPETIDOR.min) / Math.log(HAB_POR_COMPETIDOR.max / HAB_POR_COMPETIDOR.min));
+    const valor = Math.round(absoluta === null ? relativa : (relativa + absoluta) / 2);
+    const textoRelativo =
+      r <= 0.9
+        ? "Hay menos competencia cerca que en los alrededores"
+        : r <= 1.2
+          ? "La competencia cercana es parecida a la de los alrededores"
+          : "La zona está más saturada que sus alrededores";
     componentes.push({
       clave: "competencia",
       nombre: "Competencia",
       peso: PESOS.competencia,
       valor,
       explicacion:
-        r <= 0.9
-          ? "Hay menos competencia cerca que en los alrededores."
-          : r <= 1.2
-            ? "La competencia cercana es parecida a la de los alrededores."
-            : "La zona está más saturada que sus alrededores.",
+        hpc === null
+          ? `${textoRelativo}.`
+          : `${textoRelativo}; hay ${formatoEntero(hpc)} habitantes por competidor a 1 km.`,
     });
   }
 
   // 2) Mercado (población a 1 km), escala logarítmica de 3,000 a 40,000 habitantes.
   if (e.poblacion1km !== null && e.poblacion1km > 0) {
-    const valor = Math.round(100 * acotar(Math.log(e.poblacion1km / 3_000) / Math.log(40_000 / 3_000)));
+    const pct = cal ? percentil(e.poblacion1km, cal.poblacion1km) : null;
+    const valor =
+      pct ?? Math.round(100 * acotar(Math.log(e.poblacion1km / 3_000) / Math.log(40_000 / 3_000)));
     componentes.push({
       clave: "mercado",
       nombre: "Mercado cercano",
       peso: PESOS.mercado,
       valor,
-      explicacion: `${formatoEntero(e.poblacion1km)} habitantes a 1 km.`,
+      explicacion: `${formatoEntero(e.poblacion1km)} habitantes a 1 km${
+        pct === null || !cal ? "" : comparacionCiudad(pct, cal.region, "más que", "más pobladas", "menos pobladas")
+      }.`,
     });
   } else {
     avisos.push("No hay datos del Censo cargados para esta zona; el puntaje no considera la población.");
   }
 
-  // 3) Generadores de flujo relevantes para el giro (25 o más = máximo).
+  // 3) Generadores de flujo relevantes para el giro. Sin calibración: 25 o más = máximo.
   if (e.generadoresRelevantes !== null) {
-    const valor = Math.round(100 * acotar(e.generadoresRelevantes / 25));
+    const pct = cal ? percentil(e.generadoresRelevantes, cal.generadoresRelevantes) : null;
+    const valor = pct ?? Math.round(100 * acotar(e.generadoresRelevantes / 25));
     componentes.push({
       clave: "generadores",
       nombre: "Generadores de flujo",
       peso: PESOS.generadores,
       valor,
-      explicacion: `${formatoEntero(e.generadoresRelevantes)} generadores relevantes a 1 km.`,
+      explicacion: `${formatoEntero(e.generadoresRelevantes)} generadores relevantes a 1 km${
+        pct === null || !cal ? "" : comparacionCiudad(pct, cal.region, "más que", "con más generadores", "con menos generadores")
+      }.`,
     });
   }
 

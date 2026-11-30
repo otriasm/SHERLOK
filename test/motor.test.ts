@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { reconocerGiro } from "../src/domain/giros.js";
 import { ErrorDirectorio, calcularHechos, generarReporte } from "../src/report/motor.js";
 import { ErrorUbicacion, resolverUbicacion } from "../src/report/ubicacion.js";
-import { CENTRO, CensoFalso, DirectorioFalso, GeocodificadorFalso, dependencias, negociosDeEjemplo } from "./fakes.js";
+import { CENTRO, CensoFalso, DirectorioFalso, GeocodificadorFalso, dependencias, negociosDeEjemplo, puntoA } from "./fakes.js";
 
 const cafe = reconocerGiro("cafetería")!;
 const solicitud = { giro: cafe, ubicacion: CENTRO, direccion: "Calle Ficticia 123, Roma Norte, CDMX" };
@@ -35,7 +35,7 @@ describe("motor de reportes", () => {
     const h = await calcularHechos(solicitud, dependencias());
     expect(h.poblacion?.poblacion).toBe(25_000);
     expect(h.nse?.banda).toBeDefined();
-    expect(h.competencia.habitantesPorCompetidor).toBe(8_333);
+    expect(h.competencia.habitantesPorCompetidor).toBe(6_250); // 25,000 / (3 + 1)
     expect(h.oportunidades.length).toBe(5);
     expect(h.oportunidades.find((o) => o.giroId === "cafeteria")).toBeUndefined();
     expect(["avanzar", "negociar", "buscar_otra_zona"]).toContain(h.puntaje.veredicto);
@@ -54,6 +54,14 @@ describe("motor de reportes", () => {
     const directorio = new DirectorioFalso([]);
     directorio.falla = true;
     await expect(calcularHechos(solicitud, dependencias({ directorio }))).rejects.toBeInstanceOf(ErrorDirectorio);
+  });
+
+  it("no acepta cero negocios en una zona poblada (respuesta vacía falsa del DENUE)", async () => {
+    const vacio = dependencias({ directorio: new DirectorioFalso([]) });
+    await expect(calcularHechos(solicitud, vacio)).rejects.toBeInstanceOf(ErrorDirectorio);
+    // Sin población registrada (p. ej. zona rural o sin censo) sí puede no haber negocios.
+    const rural = dependencias({ directorio: new DirectorioFalso([]), censo: new CensoFalso(null) });
+    expect((await calcularHechos(solicitud, rural)).competencia.en1km).toBe(0);
   });
 
   it("guarda el reporte y registra analítica sin datos personales", async () => {
@@ -90,5 +98,17 @@ describe("resolver ubicación", () => {
     await expect(resolverUbicacion({ texto: "Calle Ficticia 123" }, geo, false)).rejects.toThrow(/Google Maps/);
     await expect(resolverUbicacion({ texto: "40.4,-3.7" }, geo, false)).rejects.toBeInstanceOf(ErrorUbicacion);
     await expect(resolverUbicacion({ texto: "" }, geo, false)).rejects.toThrow(/dirección/);
+  });
+});
+
+describe("nombre de la zona sin geocodificador", () => {
+  it("usa la colonia más común entre los negocios cercanos", async () => {
+    const { nombreDeZona } = await import("../src/report/motor.js");
+    const conColonia = (colonia: string, m: number, ang: number) => ({ ...negociosDeEjemplo()[0]!, colonia, ubicacion: puntoA(m, ang) });
+    const negocios = [conColonia("ROMA NORTE", 50, 0), conColonia("COLONIA ROMA NORTE", 80, 90), conColonia("ROMA NORTE", 120, 180), conColonia("CONDESA", 60, 270)];
+    expect(nombreDeZona(CENTRO, negocios)).toBe("Col. Roma Norte (zona aproximada)");
+    expect(nombreDeZona(CENTRO, [conColonia("POLANCO II SECCION", 50, 0)])).toBe("Col. Polanco II Seccion (zona aproximada)");
+    expect(nombreDeZona(CENTRO, [conColonia("LEJANA", 5_000, 0)])).toBeNull();
+    expect(nombreDeZona(CENTRO, [])).toBeNull();
   });
 });

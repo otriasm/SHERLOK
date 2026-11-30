@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { areaKm2, distanciaMetros, type LatLng } from "../domain/geo.js";
 import { GENERADORES, GIROS, esCompetencia, tipoGenerador, type Giro, type TipoGenerador } from "../domain/giros.js";
+import type { Calibracion } from "../domain/calibracion.js";
 import { calcularNse } from "../domain/nse.js";
 import { calcularPuntaje, saturacionRelativa } from "../domain/puntaje.js";
 import type { Hechos, Negocio, Reporte } from "../domain/tipos.js";
@@ -10,6 +11,8 @@ import type { AlmacenReportes, Analitica, Censo, Directorio, ProveedorIsocronas,
 export const RADIO_CERCANO_M = 1_000;
 export const RADIO_AMPLIO_M = 2_000;
 export const MINUTOS_ISOCRONA = [5, 10, 15];
+/** Con esta población a 1 km o más, una respuesta del DENUE sin negocios se considera falla. */
+export const POBLACION_MINIMA_PARA_EXIGIR_NEGOCIOS = 1_000;
 
 export interface DependenciasMotor {
   directorio: Directorio;
@@ -18,6 +21,8 @@ export interface DependenciasMotor {
   redactor: Redactor;
   almacen: AlmacenReportes;
   analitica: Analitica;
+  /** Distribuciones reales de la ciudad (npm run calibrar). Sin ella se usan escalas fijas. */
+  calibracion?: Calibracion | null;
   ahora?: () => Date;
   nuevoId?: () => string;
   /** Para registrar fallas de servicios opcionales sin datos personales. */
@@ -27,13 +32,33 @@ export interface DependenciasMotor {
 export interface SolicitudReporte {
   giro: Giro;
   ubicacion: LatLng;
-  direccion: string;
+  /** null si no hay geocodificador: se usa la colonia más común entre los negocios cercanos. */
+  direccion: string | null;
+}
+
+/** "Col. Roma Norte (zona aproximada)" a partir de los 25 negocios más cercanos del DENUE. */
+export function nombreDeZona(centro: LatLng, negocios: Negocio[]): string | null {
+  const cercanos = negocios
+    .filter((n) => n.colonia)
+    .map((n) => ({ colonia: n.colonia!, d: distanciaMetros(centro, n.ubicacion) }))
+    .sort((a, b) => a.d - b.d)
+    .slice(0, 25);
+  if (cercanos.length === 0 || (cercanos[0]?.d ?? Infinity) > 600) return null;
+  const votos = new Map<string, number>();
+  for (const c of cercanos) votos.set(c.colonia, (votos.get(c.colonia) ?? 0) + 1);
+  const [colonia] = [...votos.entries()].sort((a, b) => b[1] - a[1])[0]!;
+  const bonita = colonia
+    .toLowerCase()
+    .replace(/^(col(onia)?\.?|fracc(ionamiento)?\.?|barrio|pueblo|unidad habitacional|u\.?\s?hab\.?)\s+/i, "")
+    .replace(/(^|\s)\S/g, (m) => m.toUpperCase())
+    .replace(/\b(i{1,3}|iv|vi{0,3}|ix|x)\b/gi, (m) => m.toUpperCase()); // "Polanco II Sección"
+  return `Col. ${bonita} (zona aproximada)`;
 }
 
 export class ErrorDirectorio extends Error {}
 
 /** Arma un reporte completo: consulta fuentes, calcula hechos y puntaje, redacta y guarda. */
-export async function generarReporte(s: SolicitudReporte, d: DependenciasMotor): Promise<Reporte> {
+export async function generarReporte(s: SolicitudReporte, d: DependenciasMotor, usuarioId: string | null = null): Promise<Reporte> {
   const inicio = Date.now();
   const hechos = await calcularHechos(s, d);
   const narrativa = await d.redactor.redactar(hechos);
@@ -43,12 +68,13 @@ export async function generarReporte(s: SolicitudReporte, d: DependenciasMotor):
     hechos,
     narrativa,
   };
-  await d.almacen.guardar(reporte);
+  await d.almacen.guardar(reporte, usuarioId);
   d.analitica.evento("reporte_generado", {
     giro: s.giro.id,
     veredicto: hechos.puntaje.veredicto,
     confianza: hechos.puntaje.confianza,
     redaccion: narrativa.origen,
+    con_cuenta: usuarioId !== null,
     ms: Date.now() - inicio,
   });
   return reporte;
@@ -59,11 +85,10 @@ export async function calcularHechos(s: SolicitudReporte, d: DependenciasMotor):
 
   // Una sola consulta al DENUE: todos los negocios a 2 km. Así la competencia a 1 km y la del
   // anillo de 1 a 2 km salen de la misma fuente y la comparación entre ambas no tiene sesgo.
-  const todos2km = await d.directorio.buscar(ubicacion, RADIO_AMPLIO_M, "todos").catch(() => {
-    throw new ErrorDirectorio("DENUE no disponible");
-  });
-
-  const [censo1km, isocrona] = await Promise.all([
+  const [todos2km, censo1km, isocrona] = await Promise.all([
+    d.directorio.buscar(ubicacion, RADIO_AMPLIO_M, "todos").catch(() => {
+      throw new ErrorDirectorio("DENUE no disponible");
+    }),
     d.censo.resumen(ubicacion, RADIO_CERCANO_M).catch((e: unknown) => {
       d.alAdvertir?.(`censo: ${String(e)}`);
       return null;
@@ -73,6 +98,12 @@ export async function calcularHechos(s: SolicitudReporte, d: DependenciasMotor):
       return null;
     }),
   ]);
+
+  // Cero negocios a 2 km donde el Censo dice que vive gente no es creíble: el DENUE a veces
+  // responde vacío por error. Mejor fallar que dar un veredicto con "0 competidores".
+  if (todos2km.length === 0 && (censo1km?.poblacion ?? 0) >= POBLACION_MINIMA_PARA_EXIGIR_NEGOCIOS) {
+    throw new ErrorDirectorio("DENUE respondió vacío en zona poblada");
+  }
 
   // Competencia: sin duplicados, filtrada por clase SCIAN.
   const competidores = new Map<string, Negocio & { distanciaM: number }>();
@@ -90,7 +121,7 @@ export async function calcularHechos(s: SolicitudReporte, d: DependenciasMotor):
   const sat = saturacionRelativa(densidad1km, densidadAnillo);
 
   // Entorno a 1 km
-  const dentro1km = todos2km.filter((n) => distanciaMetros(ubicacion, n.ubicacion) <= RADIO_CERCANO_M);
+  const dentro1km = todos2km.filter((n) => Math.round(distanciaMetros(ubicacion, n.ubicacion)) <= RADIO_CERCANO_M); // mismo redondeo que la competencia
   const porClase = new Map<string, number>();
   for (const n of dentro1km) porClase.set(n.clase, (porClase.get(n.clase) ?? 0) + 1);
   const principalesClases = [...porClase.entries()]
@@ -151,6 +182,16 @@ export async function calcularHechos(s: SolicitudReporte, d: DependenciasMotor):
     nse: nse?.indice ?? null,
     nseObjetivo: giro.nseObjetivo,
     agebsConDato: censo1km?.agebs ?? 0,
+    ...(d.calibracion?.giros[giro.id]
+      ? {
+          calibracion: {
+            region: d.calibracion.region,
+            habitantesPorCompetidor: d.calibracion.giros[giro.id]!.habitantesPorCompetidor,
+            generadoresRelevantes: d.calibracion.giros[giro.id]!.generadoresRelevantes,
+            poblacion1km: d.calibracion.poblacion1km,
+          },
+        }
+      : {}),
   });
 
   const fuentes = [FUENTES.denue];
@@ -161,7 +202,7 @@ export async function calcularHechos(s: SolicitudReporte, d: DependenciasMotor):
   return {
     giro: { id: giro.id, nombre: giro.nombre, perfilCliente: giro.perfilCliente },
     ubicacion,
-    direccion: s.direccion,
+    direccion: s.direccion ?? nombreDeZona(ubicacion, todos2km) ?? `${ubicacion.lat.toFixed(5)}, ${ubicacion.lng.toFixed(5)}`,
     radiosM: [RADIO_CERCANO_M, RADIO_AMPLIO_M],
     competencia: {
       en1km,
@@ -169,7 +210,8 @@ export async function calcularHechos(s: SolicitudReporte, d: DependenciasMotor):
       densidad1km,
       densidadAnillo,
       saturacionRelativa: sat === null ? null : redondear(sat, 2),
-      habitantesPorCompetidor: censo1km && en1km > 0 ? Math.round(censo1km.poblacion / en1km) : null,
+      // +1 = contando el negocio que se quiere abrir (misma fórmula que la calibración).
+      habitantesPorCompetidor: censo1km ? Math.round(censo1km.poblacion / (en1km + 1)) : null,
       cercanos: lista.slice(0, 40).map((c) => ({
         nombre: c.nombre,
         distanciaM: c.distanciaM,

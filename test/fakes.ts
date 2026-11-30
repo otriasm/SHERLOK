@@ -1,6 +1,6 @@
 // Dobles de prueba de cada puerto. Datos ficticios.
 
-import { AlmacenEnMemoria } from "../src/adapters/memoria.js";
+import { AlmacenSqlite } from "../src/adapters/sqlite.js";
 import type { LatLng } from "../src/domain/geo.js";
 import type { CensoZona, Hechos, Isocrona, Narrativa, Negocio } from "../src/domain/tipos.js";
 import type {
@@ -134,6 +134,7 @@ export function negociosDeEjemplo(): Negocio[] {
 export function dependencias(parcial: Partial<DependenciasMotor> = {}): DependenciasMotor & {
   analitica: AnaliticaFalsa;
   redactor: Redactor;
+  almacen: AlmacenSqlite;
 } {
   let n = 0;
   return {
@@ -141,10 +142,10 @@ export function dependencias(parcial: Partial<DependenciasMotor> = {}): Dependen
     censo: new CensoFalso(),
     isocronas: new IsocronasFalsas(),
     redactor: new RedactorFalso(),
-    almacen: new AlmacenEnMemoria(),
     ahora: () => new Date("2026-11-30T12:00:00Z"),
     nuevoId: () => `rep${++n}`,
     ...parcial,
     analitica: (parcial.analitica as AnaliticaFalsa | undefined) ?? new AnaliticaFalsa(),
+    almacen: (parcial.almacen as AlmacenSqlite | undefined) ?? new AlmacenSqlite({ archivo: ":memory:" }),
   };
 }

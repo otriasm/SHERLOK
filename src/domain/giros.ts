@@ -39,7 +39,8 @@ export const GENERADORES: Record<TipoGenerador, { nombre: string; claseDenue: st
   },
   salud: {
     nombre: "Hospitales y clínicas",
-    claseDenue: ["hospitales", "consultorios de medicina", "clinicas", "laboratorios medicos"],
+    // Sin "consultorios de medicina" (son miles y pequeños) ni "clinicas" a secas (atrapa "clínicas de belleza").
+    claseDenue: ["hospitales", "clinicas de consultorios medicos", "laboratorios medicos"],
   },
   oficinas: {
     nombre: "Oficinas y corporativos",
@@ -51,11 +52,13 @@ export const GENERADORES: Record<TipoGenerador, { nombre: string; claseDenue: st
   },
   comercio: {
     nombre: "Plazas, mercados y supermercados",
-    claseDenue: ["supermercados", "tiendas departamentales", "minisupers", "mercados", "centros comerciales"],
+    // Sin "mercados" a secas: atrapa "investigación de mercados".
+    claseDenue: ["al por menor en supermercados", "tiendas departamentales", "al por menor en minisupers", "centros comerciales"],
   },
   transporte: {
     nombre: "Transporte",
-    claseDenue: ["transporte colectivo", "metro", "autobuses", "terminales"],
+    // Solo transporte de pasajeros (incluye metro, trolebús y tren ligero); no la renta de autobuses.
+    claseDenue: ["transporte colectivo"],
   },
   hospedaje: {
     nombre: "Hoteles",
@@ -120,7 +123,7 @@ export const GIROS: Giro[] = [
     nombre: "Tienda de abarrotes",
     sinonimos: ["abarrotes", "tiendita", "miscelanea", "tienda de la esquina"],
     scian: "461110",
-    claseDenue: ["abarrotes"],
+    claseDenue: ["al por menor en tiendas de abarrotes"],
     generadores: ["educacion", "transporte"],
     nseObjetivo: [0, 70],
     perfilCliente: "Hogares a pocas cuadras que hacen compras pequeñas varias veces por semana.",
@@ -200,7 +203,7 @@ export const GIROS: Giro[] = [
     nombre: "Papelería",
     sinonimos: ["papeleria", "copias", "impresiones", "ciber"],
     scian: "465311",
-    claseDenue: ["papeleria"],
+    claseDenue: ["al por menor de articulos de papeleria"],
     generadores: ["educacion", "oficinas", "gobierno"],
     nseObjetivo: [0, 80],
     perfilCliente: "Estudiantes y padres de familia, con temporada fuerte en el regreso a clases.",

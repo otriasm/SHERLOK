@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { hechosParaModelo, RedactorClaude } from "../src/adapters/claude-redactor.js";
 import { CensoEnMemoria, resumirAgebs, type AgebCenso } from "../src/adapters/censo-json.js";
-import { DenueDirectorio, parsearRespuestaDenue } from "../src/adapters/denue.js";
+import { DenueDirectorio, parsearCuerpoDenue, parsearRespuestaDenue } from "../src/adapters/denue.js";
 import { expandirEnlaceCorto } from "../src/adapters/google-geocoding.js";
 import { centroide, filasAgebDesdeCsv, parsearCsv, unirConCentroides } from "../src/census/cargar.js";
 import { reconocerGiro } from "../src/domain/giros.js";
@@ -28,12 +28,25 @@ describe("DENUE", () => {
     expect(parsearRespuestaDenue({ mensaje: "sin datos" })).toEqual([]);
   });
 
+  it("trata «No hay resultados.» (texto plano de la API real) como zona vacía", () => {
+    expect(parsearCuerpoDenue("No hay resultados. ")).toEqual([]);
+    expect(parsearCuerpoDenue(JSON.stringify([registro]))).toHaveLength(1);
+    expect(() => parsearCuerpoDenue("<html>error</html>")).toThrow(/no es JSON/);
+  });
+
+  it("manda siempre 6 decimales: con menos de 4 el DENUE responde vacío", async () => {
+    const fetchFalso = vi.fn(async (_url: string | URL | Request) => new Response("[]"));
+    const d = new DenueDirectorio({ token: "t", fetch: fetchFalso as unknown as typeof fetch });
+    await d.buscar({ lat: 19.357, lng: -99.093 }, 2_000, "todos");
+    expect(String(fetchFalso.mock.calls[0]?.[0])).toContain("/19.357000,-99.093000/2000/");
+  });
+
   it("arma la URL del método Buscar, limita el radio y no filtra el token en errores", async () => {
     const fetchFalso = vi.fn(async (_url: string | URL | Request) => new Response(JSON.stringify([registro])));
     const d = new DenueDirectorio({ token: "TOKEN-SECRETO", fetch: fetchFalso as unknown as typeof fetch });
     await d.buscar(CENTRO, 9_000, "café de olla");
     expect(String(fetchFalso.mock.calls[0]?.[0])).toBe(
-      `https://www.inegi.org.mx/app/api/denue/v1/consulta/Buscar/caf%C3%A9%20de%20olla/${CENTRO.lat},${CENTRO.lng}/5000/TOKEN-SECRETO`,
+      `https://www.inegi.org.mx/app/api/denue/v1/consulta/Buscar/caf%C3%A9%20de%20olla/${CENTRO.lat.toFixed(6)},${CENTRO.lng.toFixed(6)}/5000/TOKEN-SECRETO`,
     );
 
     const fallido = new DenueDirectorio({
@@ -41,6 +54,29 @@ describe("DENUE", () => {
       fetch: (async () => new Response("x", { status: 500 })) as unknown as typeof fetch,
     });
     await expect(fallido.buscar(CENTRO, 1_000, "todos")).rejects.toThrow(/^DENUE respondió 500$/);
+  });
+
+  it("reintenta una vez ante falla de red, sin filtrar el token, y no reintenta errores 4xx", async () => {
+    const respuestas: (() => Promise<Response>)[] = [
+      async () => Promise.reject(new TypeError("fetch failed https://x/TOKEN-SECRETO")),
+      async () => new Response(JSON.stringify([registro])),
+    ];
+    const conRed = vi.fn(async () => respuestas.shift()!());
+    const d = new DenueDirectorio({ token: "TOKEN-SECRETO", fetch: conRed as unknown as typeof fetch });
+    expect(await d.buscar(CENTRO, 2_000, "todos")).toHaveLength(1);
+    expect(conRed).toHaveBeenCalledTimes(2);
+
+    const siempreCaido = new DenueDirectorio({
+      token: "TOKEN-SECRETO",
+      fetch: (async () => Promise.reject(new TypeError("fetch failed TOKEN-SECRETO"))) as unknown as typeof fetch,
+    });
+    const error = await siempreCaido.buscar(CENTRO, 2_000, "todos").catch((e: Error) => e);
+    expect(String(error)).not.toContain("TOKEN-SECRETO");
+
+    const prohibido = vi.fn(async () => new Response("x", { status: 401 }));
+    const d4 = new DenueDirectorio({ token: "t", fetch: prohibido as unknown as typeof fetch });
+    await expect(d4.buscar(CENTRO, 2_000, "todos")).rejects.toThrow(/401/);
+    expect(prohibido).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -175,5 +211,38 @@ describe("limitador", () => {
     expect(l.permitir("b", 2)).toBe(true);
     t = 1_001;
     expect(l.permitir("a")).toBe(true);
+  });
+});
+
+describe("caché del DENUE", () => {
+  it("guarda, reutiliza, vence y no guarda respuestas vacías", async () => {
+    const { DirectorioConCache } = await import("../src/adapters/denue-cache.js");
+    const negocio = { id: "1", nombre: "Café", clase: "Cafeterías", estrato: "0 a 5 personas", ubicacion: CENTRO };
+    let respuesta = [negocio];
+    const origen = { buscar: vi.fn(async () => respuesta) };
+    let t = 0;
+    const cache = new DirectorioConCache(origen, { archivo: ":memory:", ttlMs: 1_000, ahora: () => t });
+
+    expect(await cache.buscar(CENTRO, 2_000, "todos")).toEqual([negocio]);
+    expect(await cache.buscar({ lat: CENTRO.lat + 0.00001, lng: CENTRO.lng }, 2_000, "todos")).toEqual([negocio]); // ~1 m
+    expect(origen.buscar).toHaveBeenCalledTimes(1);
+    expect(cache.aciertos).toBe(1);
+
+    t = 2_000; // vencida
+    await cache.buscar(CENTRO, 2_000, "todos");
+    expect(origen.buscar).toHaveBeenCalledTimes(2);
+
+    respuesta = [];
+    await cache.buscar(CENTRO, 1_000, "todos");
+    await cache.buscar(CENTRO, 1_000, "todos");
+    expect(origen.buscar).toHaveBeenCalledTimes(4); // los vacíos no se guardan
+  });
+
+  it("dos consultas simultáneas del mismo punto hacen una sola llamada", async () => {
+    const { DirectorioConCache } = await import("../src/adapters/denue-cache.js");
+    const origen = { buscar: vi.fn(async () => [{ id: "1", nombre: "x", clase: "y", estrato: "", ubicacion: CENTRO }]) };
+    const cache = new DirectorioConCache(origen, { archivo: ":memory:" });
+    await Promise.all([cache.buscar(CENTRO, 2_000, "todos"), cache.buscar(CENTRO, 2_000, "todos")]);
+    expect(origen.buscar).toHaveBeenCalledTimes(1);
   });
 });

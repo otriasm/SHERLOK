@@ -16,7 +16,7 @@ export async function resolverUbicacion(
   e: EntradaUbicacion,
   geo: Geocodificador,
   geocodificadorConfigurado: boolean,
-): Promise<{ ubicacion: LatLng; direccion: string }> {
+): Promise<{ ubicacion: LatLng; direccion: string | null }> {
   let ubicacion: LatLng | null = null;
   let direccion: string | null = null;
 
@@ -46,6 +46,7 @@ export async function resolverUbicacion(
   }
 
   if (!estaEnMexico(ubicacion)) throw new ErrorUbicacion(ERRORES.fueraDeMexico);
-  direccion ??= (await geo.direccionDe(ubicacion).catch(() => null)) ?? `${ubicacion.lat.toFixed(5)}, ${ubicacion.lng.toFixed(5)}`;
+  // Sin geocodificador queda null: el motor nombra la zona con la colonia de los negocios cercanos.
+  direccion ??= await geo.direccionDe(ubicacion).catch(() => null);
   return { ubicacion, direccion };
 }

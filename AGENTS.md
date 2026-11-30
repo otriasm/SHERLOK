@@ -24,4 +24,7 @@ SHERLOK_DEMO=1 npm run dev   # interfaz con datos ficticios
 5. Todos los textos para el usuario viven en `src/messages/catalog.ts`.
 6. Todo lo que viene del DENUE o del usuario se escapa con `esc()` antes de ir al HTML.
 7. Las pruebas usan los dobles de `test/fakes.ts` y datos ficticios, no la red.
-8. No subir `.env`, llaves ni archivos del Censo (`data/`).
+8. No subir `.env`, llaves, la base de datos ni archivos del Censo (`data/`).
+9. **Dinero:** todo cambio de saldo pasa por `Cuentas` con una `referencia` única (idempotente) y en transacción. Los créditos solo se acreditan desde el webhook de Stripe con firma verificada y monto igual al del catálogo, nunca al volver de la página de pago.
+10. **Lo de pago no sale del servidor sin pagar:** el reporte básico se arma con `vistaDe()`, que quita los datos bloqueados. Nunca ocultarlos solo con CSS.
+11. Tokens de acceso, sesiones y llaves de API se guardan como hash; en claro solo en el correo, la cookie (HttpOnly) o la pantalla donde se muestran una vez.
