@@ -6,3 +6,4 @@ data/censo-*.json
 data/raw/
 data/*.db
 data/*.db-*
+capturas/

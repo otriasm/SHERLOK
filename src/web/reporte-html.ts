@@ -31,8 +31,8 @@ function medidor(total: number): string {
 </svg>`;
 }
 
-const lista = (items: string[]): string =>
-  items.length ? `<ul class="lista">${items.map((i) => `<li>${esc(i)}</li>`).join("")}</ul>` : `<p class="tenue">Sin elementos.</p>`;
+const lista = (items: string[], siVacia = "Sin elementos."): string =>
+  items.length ? `<ul class="lista">${items.map((i) => `<li>${esc(i)}</li>`).join("")}</ul>` : `<p class="tenue">${esc(siVacia)}</p>`;
 
 function tarjetaBloqueo(): string {
   return `<section class="tarjeta bloqueo" id="desbloquear">
@@ -131,8 +131,8 @@ export function renderReporte(rep: VistaReporte, opciones: { urlPublica: string;
     <h2>Resumen</h2>
     <p>${esc(n.resumen)}</p>
     <div class="dos-col">
-      <div><h3>Señales a favor</h3>${lista(n.senalesAFavor)}</div>
-      <div><h3>Riesgos</h3>${lista(n.riesgos)}</div>
+      <div><h3>Señales a favor</h3>${lista(n.senalesAFavor, "No encontramos señales claras a favor con estos datos.")}</div>
+      <div><h3>Riesgos</h3>${lista(n.riesgos, "No encontramos riesgos importantes con estos datos. Aun así, visita la zona.")}</div>
     </div>
     ${n.origen === "ia" ? `<p class="tenue" style="font-size:.85rem;margin-top:12px">Texto redactado con IA a partir de las cifras de este reporte; se verificó que no agregara números.</p>` : ""}
   </section>
