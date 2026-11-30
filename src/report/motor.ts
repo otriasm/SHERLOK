@@ -50,7 +50,8 @@ export function nombreDeZona(centro: LatLng, negocios: Negocio[]): string | null
   const bonita = colonia
     .toLowerCase()
     .replace(/^(col(onia)?\.?|fracc(ionamiento)?\.?|barrio|pueblo|unidad habitacional|u\.?\s?hab\.?)\s+/i, "")
-    .replace(/(^|\s)\S/g, (m) => m.toUpperCase());
+    .replace(/(^|\s)\S/g, (m) => m.toUpperCase())
+    .replace(/\b(i{1,3}|iv|vi{0,3}|ix|x)\b/gi, (m) => m.toUpperCase()); // "Polanco II Sección"
   return `Col. ${bonita} (zona aproximada)`;
 }
 

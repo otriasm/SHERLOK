@@ -107,6 +107,7 @@ describe("nombre de la zona sin geocodificador", () => {
     const conColonia = (colonia: string, m: number, ang: number) => ({ ...negociosDeEjemplo()[0]!, colonia, ubicacion: puntoA(m, ang) });
     const negocios = [conColonia("ROMA NORTE", 50, 0), conColonia("COLONIA ROMA NORTE", 80, 90), conColonia("ROMA NORTE", 120, 180), conColonia("CONDESA", 60, 270)];
     expect(nombreDeZona(CENTRO, negocios)).toBe("Col. Roma Norte (zona aproximada)");
+    expect(nombreDeZona(CENTRO, [conColonia("POLANCO II SECCION", 50, 0)])).toBe("Col. Polanco II Seccion (zona aproximada)");
     expect(nombreDeZona(CENTRO, [conColonia("LEJANA", 5_000, 0)])).toBeNull();
     expect(nombreDeZona(CENTRO, [])).toBeNull();
   });
