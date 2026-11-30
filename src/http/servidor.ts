@@ -398,7 +398,7 @@ export function crearServidor(o: OpcionesServidor): FastifyInstance {
   return app;
 }
 
-const BANDA_DEMO = `<div style="background:#1d2b4f;color:#fff;text-align:center;padding:6px 12px;font:600 14px/1.4 Inter,sans-serif">Modo demostración: los negocios y la población son ficticios y los pagos no cobran.</div>`;
+const BANDA_DEMO = `<div style="background:#7e1f69;color:#fff;text-align:center;padding:6px 12px;font:600 14px/1.4 "Plus Jakarta Sans",system-ui,sans-serif">Modo demostración: los negocios y la población son ficticios y los pagos no cobran.</div>`;
 
 function manejarError(e: unknown, reply: FastifyReply) {
   if (e instanceof ErrorUbicacion) return reply.code(422).send({ error: e.message });

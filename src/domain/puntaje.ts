@@ -41,9 +41,14 @@ export interface EntradaPuntaje {
   };
 }
 
-/** " 72% de las zonas de Ciudad de México" (se antepone "más que el"). */
-function frasePercentil(p: number, region: string): string {
-  return ` ${p}% de las zonas de ${region}`;
+/**
+ * Compara contra la ciudad en lenguaje natural. En los extremos evita "más que el 0%" o "el 100%".
+ * `alto`/`bajo`: cómo se llama el extremo de arriba y de abajo para esa medida.
+ */
+export function comparacionCiudad(p: number, region: string, comparativo: string, alto: string, bajo: string): string {
+  if (p >= 95) return `: de las zonas ${alto} de ${region}`;
+  if (p <= 5) return `: de las zonas ${bajo} de ${region}`;
+  return `: ${comparativo} el ${p}% de las zonas de ${region}`;
 }
 
 const acotar = (x: number): number => Math.max(0, Math.min(1, x));
@@ -82,7 +87,7 @@ export function calcularPuntaje(e: EntradaPuntaje): Puntaje {
       peso: PESOS.competencia,
       valor,
       explicacion: `${textoRelativo}. ${formatoEntero(hpc)} habitantes por negocio del giro a 1 km${
-        pct === null ? "" : `: más holgado que el${frasePercentil(pct, cal.region)}`
+        pct === null ? "" : comparacionCiudad(pct, cal.region, "más holgado que", "más holgadas", "más saturadas")
       }.`,
     });
     if (e.competencia1km === 0) {
@@ -137,7 +142,7 @@ export function calcularPuntaje(e: EntradaPuntaje): Puntaje {
       peso: PESOS.mercado,
       valor,
       explicacion: `${formatoEntero(e.poblacion1km)} habitantes a 1 km${
-        pct === null || !cal ? "" : `: más que el${frasePercentil(pct, cal.region)}`
+        pct === null || !cal ? "" : comparacionCiudad(pct, cal.region, "más que", "más pobladas", "menos pobladas")
       }.`,
     });
   } else {
@@ -154,7 +159,7 @@ export function calcularPuntaje(e: EntradaPuntaje): Puntaje {
       peso: PESOS.generadores,
       valor,
       explicacion: `${formatoEntero(e.generadoresRelevantes)} generadores relevantes a 1 km${
-        pct === null || !cal ? "" : `: más que el${frasePercentil(pct, cal.region)}`
+        pct === null || !cal ? "" : comparacionCiudad(pct, cal.region, "más que", "con más generadores", "con menos generadores")
       }.`,
     });
   }

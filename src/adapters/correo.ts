@@ -23,7 +23,7 @@ export class CorreoResend implements Correo {
         subject: `Tu enlace para entrar a ${MARCA.nombre}`,
         text: `Entra a ${MARCA.nombre} con este enlace (vale 15 minutos y una sola vez):\n\n${url}\n\nSi no lo pediste, ignora este correo.`,
         html: `<p>Entra a <b>${MARCA.nombre}</b> con este botón. Vale 15 minutos y una sola vez.</p>
-<p><a href="${url}" style="display:inline-block;padding:12px 20px;background:#c9771a;color:#fff;border-radius:10px;text-decoration:none;font-weight:600">Entrar a ${MARCA.nombre}</a></p>
+<p><a href="${url}" style="display:inline-block;padding:12px 20px;background:#c137a2;color:#fff;border-radius:999px;text-decoration:none;font-weight:600">Entrar a ${MARCA.nombre}</a></p>
 <p style="color:#7b8496;font-size:13px">Si no lo pediste, ignora este correo.</p>`,
       }),
       signal: AbortSignal.timeout(10_000),

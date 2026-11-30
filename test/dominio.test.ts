@@ -262,3 +262,12 @@ describe("calibración empírica", () => {
     expect(saturada.total).toBeLessThan(tipica.total);
   });
 });
+
+describe("comparación con la ciudad en lenguaje natural", () => {
+  it("usa frases naturales en los extremos", async () => {
+    const { comparacionCiudad } = await import("../src/domain/puntaje.js");
+    expect(comparacionCiudad(0, "CDMX", "más holgado que", "más holgadas", "más saturadas")).toBe(": de las zonas más saturadas de CDMX");
+    expect(comparacionCiudad(100, "CDMX", "más que", "más pobladas", "menos pobladas")).toBe(": de las zonas más pobladas de CDMX");
+    expect(comparacionCiudad(72, "CDMX", "más que", "a", "b")).toBe(": más que el 72% de las zonas de CDMX");
+  });
+});

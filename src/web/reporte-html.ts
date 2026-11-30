@@ -95,29 +95,29 @@ export function renderReporte(rep: VistaReporte, opciones: { urlPublica: string;
 <title>${esc(h.giro.nombre)} · Reporte Sherlok</title>
 <meta name="description" content="${esc(`${v.titulo} (${h.puntaje.total}/100) para ${h.giro.nombre} en ${h.direccion}`)}">
 <meta name="robots" content="noindex">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <link rel="stylesheet" href="/estilos.css">
 </head>
 <body>
 <header class="barra">
   <div class="contenedor">
-    <a class="marca" href="/">🔎 ${esc(MARCA.nombre)} <small>por ${esc(MARCA.por)}</small></a>
+    <a class="marca" href="/"><span class="punto" aria-hidden="true"></span>${esc(MARCA.nombre)} <small>por ${esc(MARCA.por)}</small></a>
     <nav class="nav"><a href="/">Nuevo análisis</a><a href="/comparar">Comparador</a><a href="/calculadora">Calculadora</a></nav>
   </div>
 </header>
 <main class="seccion">
 <div class="contenedor apilado">
 
-  <section class="tarjeta">
+  <section class="portada">
     <span class="etiqueta">Reporte de ubicación · ${esc(fecha)}</span>
-    <h1 style="font-size:clamp(1.6rem,4.5vw,2.4rem)">${esc(h.giro.nombre)} en ${esc(h.direccion)}</h1>
+    <h1>${esc(h.giro.nombre)} en <em>${esc(h.direccion)}</em></h1>
     <div class="veredicto">
       ${medidor(h.puntaje.total)}
       <div style="flex:1;min-width:220px">
         <span class="chip ${esc(h.puntaje.veredicto)}">${esc(v.titulo)}</span>
         <p style="margin-top:10px">${esc(n.recomendacion)}</p>
-        <p class="tenue" style="font-size:.9rem">${esc(CONFIANZA[h.puntaje.confianza])}</p>
+        <p class="tenue" style="font-size:14px">${esc(CONFIANZA[h.puntaje.confianza])}</p>
       </div>
     </div>
     <div class="acciones no-imprimir" style="margin-top:12px">
@@ -264,12 +264,12 @@ ${rep.completo ? "" : scriptDesbloqueo(rep.id)}
     maxZoom: 19, attribution: "&copy; colaboradores de OpenStreetMap"
   }).addTo(mapa);
   if (d.isocrona) {
-    L.geoJSON(d.isocrona, { style: { color: "#1d2b4f", weight: 1, fillOpacity: 0.08 } }).addTo(mapa);
+    L.geoJSON(d.isocrona, { style: { color: "#694ed6", weight: 1, fillOpacity: 0.08 } }).addTo(mapa);
   }
-  L.circle([d.centro.lat, d.centro.lng], { radius: d.radios[1], color: "#7b8496", weight: 1, dashArray: "4 6", fill: false }).addTo(mapa);
-  L.circle([d.centro.lat, d.centro.lng], { radius: d.radios[0], color: "#c9771a", weight: 2, fillOpacity: 0.05 }).addTo(mapa);
+  L.circle([d.centro.lat, d.centro.lng], { radius: d.radios[1], color: "#5b5670", weight: 1, dashArray: "4 6", fill: false }).addTo(mapa);
+  L.circle([d.centro.lat, d.centro.lng], { radius: d.radios[0], color: "#694ed6", weight: 2, fillOpacity: 0.06 }).addTo(mapa);
   d.competidores.forEach(function (c) {
-    L.circleMarker([c.lat, c.lng], { radius: 6, color: "#b23b2e", weight: 1, fillOpacity: 0.8 })
+    L.circleMarker([c.lat, c.lng], { radius: 6, color: "#ffffff", fillColor: "#c137a2", weight: 1.5, fillOpacity: 0.9 })
       .bindTooltip(c.nombre.replace(/[<>&]/g, "") + " · " + c.d + " m").addTo(mapa);
   });
   L.marker([d.centro.lat, d.centro.lng]).bindTooltip("Punto analizado").addTo(mapa);
