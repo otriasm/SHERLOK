@@ -1,0 +1,92 @@
+# Sherlok · por trias.lab
+
+**Investiga la zona antes de firmar la renta.** Sherlok recibe un giro (cafetería, taquería, gimnasio…) y una ubicación en México (dirección, enlace de Google Maps o coordenadas), y devuelve un reporte con veredicto: **avanzar, negociar o buscar otra zona**.
+
+## Qué hace cada reporte
+
+| Sección | Fuente | Cómo se calcula |
+|---|---|---|
+| Competencia directa a 1 km y de 1 a 2 km | INEGI DENUE (API) | Negocios cuya clase SCIAN coincide con el giro |
+| Saturación relativa | DENUE | Densidad de competencia a 1 km ÷ densidad en el anillo de 1 a 2 km |
+| Población, viviendas y ocupación a 1 km | INEGI Censo 2020 por AGEB | Suma de las AGEB cuyo centroide cae en el radio |
+| Nivel socioeconómico | Censo 2020 | **Índice propio** (escolaridad 35%, auto 25%, internet 20%, computadora 20%). No es AMAI |
+| Generadores de flujo | DENUE | Escuelas, hospitales, oficinas, gobierno, comercio, transporte y hoteles a 1 km |
+| Otros giros con espacio | DENUE + Censo | Habitantes por negocio para los demás giros del catálogo |
+| Alcance a pie de 5, 10 y 15 min | OpenRouteService (opcional) | Isócronas |
+| Resumen, señales, riesgos, siguientes pasos | Claude (opcional) | Redacta **solo con las cifras calculadas**: si escribe un número que no está en los datos, el texto se descarta y se usa la plantilla |
+
+**Puntaje (0–100)**, con todos los pesos a la vista en `src/domain/puntaje.ts`:
+competencia 40%, mercado 25%, generadores 20% y afinidad socioeconómica 15%. Con 65 o más el veredicto es avanzar; de 45 a 64, negociar; con menos de 45, buscar otra zona.
+
+Además incluye:
+- **Comparador** de 2 a 3 ubicaciones (`/comparar`).
+- **Calculadora** de punto de equilibrio y recuperación (`/calculadora`).
+- Botón para compartir por WhatsApp y descarga en PDF (con Playwright).
+
+## Arranque rápido
+
+```bash
+npm install
+npm test            # pruebas sin red
+npm run typecheck
+```
+
+Probar la interfaz con datos **ficticios** (sin llaves):
+
+```bash
+SHERLOK_DEMO=1 npm run dev
+```
+
+Con datos reales:
+
+```bash
+cp .env.example .env    # pon tu DENUE_TOKEN y, si quieres, las demás llaves
+npm run dev
+```
+
+Para cargar el Censo, sigue `docs/datos-inegi.md`.
+
+| Variable | ¿Obligatoria? | Para qué |
+|---|---|---|
+| `DENUE_TOKEN` | Sí (salvo demo) | Negocios del DENUE |
+| `CENSO_ARCHIVOS` | Recomendada | Población y nivel socioeconómico |
+| `GOOGLE_MAPS_API_KEY` | Opcional | Buscar por dirección escrita. Sin ella se aceptan enlaces de Maps y coordenadas |
+| `ORS_API_KEY` | Opcional | Isócronas a pie |
+| `ANTHROPIC_API_KEY` | Opcional | Redacción con Claude. Sin ella se usa la plantilla |
+
+## API
+
+| Método | Ruta | Cuerpo / respuesta |
+|---|---|---|
+| `POST` | `/api/reportes` | `{ giro, ubicacion }` o `{ giro, lat, lng }` → `{ id, url, veredicto, puntaje }` |
+| `GET` | `/api/reportes/:id` | Reporte completo en JSON |
+| `POST` | `/api/comparar` | `{ giro, ubicaciones: [2 a 3] }` → ranking |
+| `POST` | `/api/calculadora` | Punto de equilibrio y recuperación |
+| `GET` | `/api/giros` | Catálogo de giros |
+| `GET` | `/r/:id` · `/r/:id.pdf` | Reporte en HTML · PDF |
+| `GET` | `/health` | Estado |
+
+## Arquitectura
+
+Puertos y adaptadores, igual que Conta:
+
+```
+src/domain/      reglas puras: geo, giros (SCIAN), NSE, puntaje, verificación de cifras, calculadora
+src/report/      motor que arma el reporte + resolución de ubicación + plantilla de texto
+src/ports.ts     interfaces: Directorio, Censo, Geocodificador, Isocronas, Redactor, Almacén, PDF, Analítica
+src/adapters/    DENUE, Censo en memoria, Google Geocoding, OpenRouteService, Claude, Playwright, demo
+src/http/        Fastify: API, páginas y límite por IP
+src/web/         HTML del reporte (servidor)
+public/          landing, comparador, calculadora y estilos
+scripts/         carga del Censo
+db/migrations/   esquema Postgres + PostGIS para producción
+```
+
+## Siguientes pasos
+
+1. **Primera prueba real**: token del DENUE + Censo de CDMX. Validar en 5 o 10 zonas conocidas que la competencia por clase SCIAN cuadre con lo que se ve en la calle, y ajustar `claseDenue` y `nseObjetivo` en `src/domain/giros.ts`.
+2. **Persistencia**: `AlmacenReportes` y `Censo` sobre Postgres/PostGIS (`db/migrations/001_init.sql`), por ejemplo en Supabase.
+3. **Cuentas y cobro**: Supabase Auth, 1 reporte gratis y paquetes con Stripe, Mercado Pago u OXXO Pay.
+4. **Canal WhatsApp**: reutilizar el adaptador de WhatsApp Cloud API de Conta. El usuario manda un pin y el giro, y recibe el enlace del reporte.
+5. **Tráfico vehicular** (TomTom u otra fuente) como quinto componente del puntaje.
+6. **Mapa de oportunidad**: un mapa de calor por AGEB de habitantes por negocio para un giro en toda la ciudad.

@@ -1,0 +1,179 @@
+import { describe, expect, it, vi } from "vitest";
+import { hechosParaModelo, RedactorClaude } from "../src/adapters/claude-redactor.js";
+import { CensoEnMemoria, resumirAgebs, type AgebCenso } from "../src/adapters/censo-json.js";
+import { DenueDirectorio, parsearRespuestaDenue } from "../src/adapters/denue.js";
+import { expandirEnlaceCorto } from "../src/adapters/google-geocoding.js";
+import { centroide, filasAgebDesdeCsv, parsearCsv, unirConCentroides } from "../src/census/cargar.js";
+import { reconocerGiro } from "../src/domain/giros.js";
+import { LimitadorPorIp } from "../src/http/limitador.js";
+import { calcularHechos } from "../src/report/motor.js";
+import { CENTRO, dependencias, puntoA } from "./fakes.js";
+
+describe("DENUE", () => {
+  const registro = {
+    Id: "123",
+    Nombre: "CAFE  FICTICIO ",
+    Razon_social: "",
+    Clase_actividad: "Cafeterías, fuentes de sodas, neverías, refresquerías y similares",
+    Estrato: "0 a 5 personas",
+    Colonia: "ROMA NORTE",
+    Latitud: "19.4195",
+    Longitud: "-99.1618",
+  };
+
+  it("normaliza registros y descarta los que no tienen coordenadas", () => {
+    const r = parsearRespuestaDenue([registro, { ...registro, Id: "x", Latitud: "" }]);
+    expect(r).toHaveLength(1);
+    expect(r[0]).toMatchObject({ id: "123", nombre: "CAFE FICTICIO", ubicacion: { lat: 19.4195, lng: -99.1618 } });
+    expect(parsearRespuestaDenue({ mensaje: "sin datos" })).toEqual([]);
+  });
+
+  it("arma la URL del método Buscar, limita el radio y no filtra el token en errores", async () => {
+    const fetchFalso = vi.fn(async (_url: string | URL | Request) => new Response(JSON.stringify([registro])));
+    const d = new DenueDirectorio({ token: "TOKEN-SECRETO", fetch: fetchFalso as unknown as typeof fetch });
+    await d.buscar(CENTRO, 9_000, "café de olla");
+    expect(String(fetchFalso.mock.calls[0]?.[0])).toBe(
+      `https://www.inegi.org.mx/app/api/denue/v1/consulta/Buscar/caf%C3%A9%20de%20olla/${CENTRO.lat},${CENTRO.lng}/5000/TOKEN-SECRETO`,
+    );
+
+    const fallido = new DenueDirectorio({
+      token: "TOKEN-SECRETO",
+      fetch: (async () => new Response("x", { status: 500 })) as unknown as typeof fetch,
+    });
+    await expect(fallido.buscar(CENTRO, 1_000, "todos")).rejects.toThrow(/^DENUE respondió 500$/);
+  });
+});
+
+describe("Censo", () => {
+  const csv = [
+    "ENTIDAD,NOM_ENT,MUN,NOM_MUN,LOC,NOM_LOC,AGEB,MZA,POBTOT,P_12YMAS,POCUPADA,TVIVHAB,GRAPROES,VPH_AUTOM,VPH_INTER,VPH_PC",
+    '09,"Ciudad de México",015,"Cuauhtémoc",0001,"Total AGEB urbana",0610,000,1000,850,500,400,13.2,200,350,250',
+    '09,"Ciudad de México",015,"Cuauhtémoc",0001,"Ciudad de México",0610,001,80,70,40,30,13.0,15,28,20',
+    '09,"Ciudad de México",015,"Cuauhtémoc",0001,"Total AGEB urbana",0625,000,500,420,*,180,N/D,*,150,90',
+    '09,"Ciudad de México",015,"Cuauhtémoc",0000,"Total del municipio",0000,000,9999,1,1,1,1,1,1,1',
+  ].join("\n");
+
+  it("lee CSV con comillas", () => {
+    expect(parsearCsv('a,"b, c",d\n1,"dijo ""hola""",3')).toEqual([
+      ["a", "b, c", "d"],
+      ["1", 'dijo "hola"', "3"],
+    ]);
+  });
+
+  it("toma solo los totales por AGEB y trata * y N/D como sin dato", () => {
+    const filas = filasAgebDesdeCsv(csv);
+    expect(filas.map((f) => f.cvegeo)).toEqual(["0901500010610", "0901500010625"]);
+    expect(filas[1]).toMatchObject({ pocupada: 0, graproes: null, vphAutom: null, vphInter: 150 });
+  });
+
+  it("calcula centroides y une con la geometría", () => {
+    const cuadro = { type: "Polygon" as const, coordinates: [[[0, 0], [2, 0], [2, 2], [0, 2], [0, 0]]] };
+    expect(centroide(cuadro)).toEqual({ lat: 1, lng: 1 });
+    const { agebs, sinGeometria } = unirConCentroides(filasAgebDesdeCsv(csv), {
+      features: [{ properties: { CVEGEO: "0901500010610" }, geometry: cuadro }],
+    });
+    expect(agebs).toHaveLength(1);
+    expect(sinGeometria).toBe(1);
+  });
+
+  it("suma AGEB dentro del radio y pondera la escolaridad", async () => {
+    const a = (metros: number, pob: number, esc: number | null): AgebCenso => ({
+      cvegeo: `x${metros}`,
+      ...puntoA(metros),
+      pobtot: pob,
+      p12ymas: pob * 0.8,
+      pocupada: pob * 0.5,
+      tvivhab: pob / 2.5,
+      graproes: esc,
+      vphAutom: pob / 5,
+      vphInter: pob / 3,
+      vphPc: null,
+    });
+    const censo = new CensoEnMemoria([a(200, 1_000, 10), a(700, 3_000, 14), a(1_500, 99_999, 5)]);
+    const z = await censo.resumen(CENTRO, 1_000);
+    expect(z?.agebs).toBe(2);
+    expect(z?.poblacion).toBe(4_000);
+    expect(z?.escolaridadPromedio).toBe(13);
+    expect(z?.conAuto).toBe(0.5);
+    expect(z?.conComputadora).toBeNull();
+    expect(resumirAgebs([])).toBeNull();
+  });
+});
+
+describe("enlaces cortos de Maps", () => {
+  it("sigue redirecciones sin descargar la página", async () => {
+    const respuestas = [
+      new Response(null, { status: 302, headers: { location: "https://www.google.com/maps/place/X/@19.4,-99.1,17z" } }),
+      new Response("ok", { status: 200 }),
+    ];
+    const fetchFalso = vi.fn(async () => respuestas.shift()!);
+    const largo = await expandirEnlaceCorto("https://maps.app.goo.gl/abc", fetchFalso as unknown as typeof fetch);
+    expect(largo).toBe("https://www.google.com/maps/place/X/@19.4,-99.1,17z");
+  });
+});
+
+describe("redactor con Claude", () => {
+  const cafe = reconocerGiro("cafe")!;
+  const hechos = () => calcularHechos({ giro: cafe, ubicacion: CENTRO, direccion: "Calle Ficticia 123" }, dependencias());
+
+  function clienteQueResponde(salida: unknown, extra: Record<string, unknown> = {}) {
+    const parse = vi.fn(async () => ({ stop_reason: "end_turn", parsed_output: salida, ...extra }));
+    return { cliente: { beta: { messages: { parse } } } as never, parse };
+  }
+
+  it("usa el texto de la IA cuando todas las cifras están respaldadas", async () => {
+    const h = await hechos();
+    const { cliente, parse } = clienteQueResponde({
+      resumen: `Hay ${h.competencia.en1km} cafeterías a 1 km y ${h.poblacion?.poblacion.toLocaleString("es-MX")} habitantes.`,
+      senalesAFavor: ["Escuelas cerca."],
+      riesgos: ["Competencia fuerte."],
+      recomendacion: "Negocia la renta.",
+      siguientesPasos: ["Visita 2 o 3 competidores."],
+    });
+    const n = await new RedactorClaude({ cliente }).redactar(h);
+    expect(n.origen).toBe("ia");
+    const params = (parse.mock.calls[0] as unknown[] | undefined)?.[0] as Record<string, unknown>;
+    expect(params.model).toBe("claude-opus-5-5");
+    expect(params.fallbacks).toBe("default");
+    expect(JSON.stringify(params.messages)).not.toMatch(/geojson|"lat"/);
+  });
+
+  it("descarta el texto si inventa cifras", async () => {
+    const motivos: string[] = [];
+    const { cliente } = clienteQueResponde({
+      resumen: "Venderás 350 cafés diarios.",
+      senalesAFavor: [],
+      riesgos: [],
+      recomendacion: "Avanza.",
+      siguientesPasos: [],
+    });
+    const n = await new RedactorClaude({ cliente, alDescartar: (m) => motivos.push(m) }).redactar(await hechos());
+    expect(n.origen).toBe("plantilla");
+    expect(motivos[0]).toMatch(/350/);
+  });
+
+  it("cae a la plantilla con rechazo o error", async () => {
+    const { cliente } = clienteQueResponde(null, { stop_reason: "refusal" });
+    expect((await new RedactorClaude({ cliente }).redactar(await hechos())).origen).toBe("plantilla");
+    const roto = { beta: { messages: { parse: async () => Promise.reject(new Error("red")) } } } as never;
+    expect((await new RedactorClaude({ cliente: roto }).redactar(await hechos())).origen).toBe("plantilla");
+  });
+
+  it("no manda coordenadas ni geometrías al modelo", async () => {
+    const texto = JSON.stringify(hechosParaModelo(await hechos()));
+    expect(texto).not.toMatch(/"lat"|"lng"|geojson|FeatureCollection/);
+  });
+});
+
+describe("limitador", () => {
+  it("permite N solicitudes por ventana y luego bloquea", () => {
+    let t = 0;
+    const l = new LimitadorPorIp(2, 1_000, () => t);
+    expect(l.permitir("a")).toBe(true);
+    expect(l.permitir("a")).toBe(true);
+    expect(l.permitir("a")).toBe(false);
+    expect(l.permitir("b", 2)).toBe(true);
+    t = 1_001;
+    expect(l.permitir("a")).toBe(true);
+  });
+});

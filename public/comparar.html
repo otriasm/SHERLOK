@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="es-MX">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Comparador · Sherlok</title>
+  <meta name="description" content="Compara hasta 3 ubicaciones para tu negocio con datos del INEGI.">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;700&display=swap">
+  <link rel="stylesheet" href="/estilos.css">
+</head>
+<body>
+  <header class="barra">
+    <div class="contenedor">
+      <a class="marca" href="/">🔎 Sherlok <small>por trias.lab</small></a>
+      <nav class="nav"><a href="/">Analizar zona</a><a href="/calculadora">Calculadora</a></nav>
+    </div>
+  </header>
+  <main class="seccion">
+    <div class="contenedor apilado">
+      <div>
+        <span class="etiqueta">Comparador</span>
+        <h1>¿Cuál de estos locales conviene más?</h1>
+        <p class="tenue">Corremos el mismo análisis en cada punto y los ordenamos por puntaje.</p>
+      </div>
+      <form id="form" class="tarjeta" novalidate>
+        <div class="campo">
+          <label for="giro">Giro</label>
+          <input id="giro" list="lista-giros" placeholder="Cafetería, taquería, gimnasio…" autocomplete="off">
+          <datalist id="lista-giros"></datalist>
+        </div>
+        <div class="campo"><label for="u1">Ubicación 1</label><input id="u1" placeholder="Dirección, enlace de Maps o coordenadas"></div>
+        <div class="campo"><label for="u2">Ubicación 2</label><input id="u2" placeholder="Dirección, enlace de Maps o coordenadas"></div>
+        <div class="campo"><label for="u3">Ubicación 3 (opcional)</label><input id="u3" placeholder="Dirección, enlace de Maps o coordenadas"></div>
+        <div id="error" class="error" role="alert" hidden></div>
+        <button class="boton" id="enviar" type="submit">Comparar</button>
+      </form>
+      <div id="resultado" hidden class="tarjeta">
+        <h2>Resultado</h2>
+        <div class="tabla-scroll">
+          <table>
+            <thead><tr><th>#</th><th>Ubicación</th><th>Puntaje</th><th>Veredicto</th><th>Competidores 1 km</th><th>Habitantes 1 km</th><th></th></tr></thead>
+            <tbody id="filas"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </main>
+  <script type="module">
+    const $ = (id) => document.getElementById(id);
+    const entero = new Intl.NumberFormat("es-MX");
+    const nombres = { avanzar: "Avanzar", negociar: "Negociar", buscar_otra_zona: "Buscar otra zona" };
+
+    fetch("/api/giros").then((r) => r.json()).then((giros) => {
+      for (const g of giros) $("lista-giros").appendChild(Object.assign(document.createElement("option"), { value: g.nombre }));
+    }).catch(() => {});
+
+    $("form").addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      $("error").hidden = true;
+      $("enviar").disabled = true;
+      $("enviar").textContent = "Comparando…";
+      try {
+        const ubicaciones = ["u1", "u2", "u3"].map((id) => $(id).value.trim()).filter(Boolean);
+        const r = await fetch("/api/comparar", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ giro: $("giro").value, ubicaciones }),
+        });
+        const datos = await r.json();
+        if (!r.ok) throw new Error(datos.error || "Algo salió mal.");
+        const filas = datos.ranking.map((x, i) => {
+          const tr = document.createElement("tr");
+          const celdas = [
+            String(i + 1),
+            x.direccion,
+            `${x.puntaje}/100`,
+            nombres[x.veredicto],
+            entero.format(x.competencia1km),
+            x.poblacion1km === null ? "Sin dato" : entero.format(x.poblacion1km),
+          ];
+          for (const c of celdas) tr.appendChild(Object.assign(document.createElement("td"), { textContent: c }));
+          const a = Object.assign(document.createElement("a"), { href: x.url, textContent: "Ver reporte" });
+          const td = document.createElement("td");
+          td.appendChild(a);
+          tr.appendChild(td);
+          return tr;
+        });
+        $("filas").replaceChildren(...filas);
+        $("resultado").hidden = false;
+      } catch (e) {
+        $("error").textContent = e.message;
+        $("error").hidden = false;
+      } finally {
+        $("enviar").disabled = false;
+        $("enviar").textContent = "Comparar";
+      }
+    });
+  </script>
+</body>
+</html>

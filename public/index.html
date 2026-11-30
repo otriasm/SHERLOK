@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="es-MX">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sherlok · trias.lab</title>
+  <meta name="description" content="Sherlok investiga la zona antes de que firmes la renta: competencia, población y nivel socioeconómico con datos del INEGI, en un reporte claro.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;700&display=swap">
+  <link rel="stylesheet" href="/estilos.css">
+</head>
+<body>
+  <header class="barra">
+    <div class="contenedor">
+      <a class="marca" href="/">🔎 Sherlok <small>por trias.lab</small></a>
+      <nav class="nav">
+        <a href="#como-funciona">Cómo funciona</a>
+        <a href="#que-incluye">Qué incluye</a>
+        <a href="/comparar">Comparador</a>
+        <a href="/calculadora">Calculadora</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <section class="heroe">
+      <div class="contenedor">
+        <div>
+          <span class="etiqueta">Inteligencia de ubicación para tu negocio</span>
+          <h1>Investiga la zona antes de firmar la renta.</h1>
+          <p class="bajada">Dinos qué negocio quieres abrir y dónde. Sherlok cruza el directorio de negocios y el Censo del INEGI y te dice si conviene avanzar, negociar o buscar otra zona.</p>
+          <p class="tenue">Sin promesas de ventas: datos públicos, explicados y con sus fuentes.</p>
+        </div>
+
+        <form id="form-reporte" class="tarjeta" novalidate>
+          <h3>Analiza una ubicación</h3>
+          <div class="campo">
+            <label for="giro">¿Qué negocio quieres abrir?</label>
+            <input id="giro" name="giro" list="lista-giros" placeholder="Cafetería, taquería, gimnasio…" required autocomplete="off">
+            <datalist id="lista-giros"></datalist>
+          </div>
+          <div class="campo">
+            <label for="ubicacion">¿Dónde?</label>
+            <input id="ubicacion" name="ubicacion" placeholder="Dirección, enlace de Google Maps o coordenadas" required>
+            <p class="ayuda">Ejemplo: «Álvaro Obregón 120, Roma Norte, CDMX» o pega el enlace de «Compartir» de Maps.</p>
+          </div>
+          <div id="error" class="error" role="alert" hidden></div>
+          <button class="boton" type="submit" id="enviar" style="width:100%">Investigar zona</button>
+          <p class="ayuda" style="text-align:center">Tarda unos segundos. El reporte se puede compartir y descargar en PDF.</p>
+        </form>
+      </div>
+    </section>
+
+    <section class="seccion alterna" id="como-funciona">
+      <div class="contenedor">
+        <span class="etiqueta">Cómo funciona</span>
+        <h2>Tres pasos, un veredicto</h2>
+        <div class="pasos">
+          <div class="paso tarjeta"><h3>Elige el giro</h3><p>Lo traducimos a su clase oficial del SCIAN para encontrar a tu competencia real en el DENUE.</p></div>
+          <div class="paso tarjeta"><h3>Marca el punto</h3><p>Una dirección, un pin o un enlace de Google Maps. Analizamos a 1 y 2 km a la redonda.</p></div>
+          <div class="paso tarjeta"><h3>Recibe el reporte</h3><p>Puntaje de 0 a 100 con sus componentes a la vista, mapa, riesgos y siguientes pasos.</p></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="seccion" id="que-incluye">
+      <div class="contenedor">
+        <span class="etiqueta">Qué incluye cada reporte</span>
+        <h2>Todo lo que revisarías tú, en un solo lugar</h2>
+        <div class="rejilla">
+          <div class="tarjeta"><h3>Competencia directa</h3><p>Cuántos negocios como el tuyo hay a 1 y 2 km, cuáles están más cerca y si la zona está más saturada que sus alrededores.</p></div>
+          <div class="tarjeta"><h3>Mercado cercano</h3><p>Población, viviendas habitadas y personas que trabajan, según el Censo 2020 por AGEB.</p></div>
+          <div class="tarjeta"><h3>Nivel socioeconómico</h3><p>Un índice propio y transparente (escolaridad, auto, internet y computadora en casa), comparado con el perfil de tu giro.</p></div>
+          <div class="tarjeta"><h3>Generadores de flujo</h3><p>Escuelas, hospitales, oficinas, mercados y transporte que atraen clientes a la zona.</p></div>
+          <div class="tarjeta"><h3>Alcance a pie</h3><p>Hasta dónde llega alguien caminando 5, 10 y 15 minutos desde tu local.</p></div>
+          <div class="tarjeta"><h3>Otros giros con espacio</h3><p>Qué otros negocios tienen menos competencia por habitante en la misma zona.</p></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="seccion alterna">
+      <div class="contenedor dos-col">
+        <div>
+          <span class="etiqueta">¿Dudas entre varios locales?</span>
+          <h2>Compara hasta 3 ubicaciones</h2>
+          <p>El comparador corre el mismo análisis en cada punto y los ordena por puntaje, para que negocies con datos.</p>
+          <a class="boton secundario" href="/comparar">Abrir comparador</a>
+        </div>
+        <div>
+          <span class="etiqueta">Gratis</span>
+          <h2>¿Cuántos clientes necesitas al día?</h2>
+          <p>La calculadora te dice tu punto de equilibrio y en cuánto tiempo recuperas la inversión.</p>
+          <a class="boton secundario" href="/calculadora">Abrir calculadora</a>
+        </div>
+      </div>
+    </section>
+
+    <section class="seccion" id="fuentes">
+      <div class="contenedor">
+        <span class="etiqueta">Fuentes</span>
+        <h2>Datos públicos, explicados</h2>
+        <p>Directorio Estadístico Nacional de Unidades Económicas (DENUE) y Censo de Población y Vivienda 2020 del INEGI; mapas de OpenStreetMap. La redacción la hace un modelo de IA que solo puede usar las cifras calculadas: si escribe un número que no está en los datos, el texto se descarta.</p>
+        <p class="tenue">Sherlok no pronostica ventas ni garantiza resultados. La decisión es tuya.</p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="pie">
+    <div class="contenedor">
+      <span>© 2026 trias.lab · Sherlok</span>
+      <span>Hecho en México con datos del INEGI</span>
+    </div>
+  </footer>
+
+  <script>
+    const form = document.getElementById("form-reporte");
+    const error = document.getElementById("error");
+    const enviar = document.getElementById("enviar");
+
+    fetch("/api/giros").then((r) => r.json()).then((giros) => {
+      const lista = document.getElementById("lista-giros");
+      for (const g of giros) {
+        const o = document.createElement("option");
+        o.value = g.nombre;
+        lista.appendChild(o);
+      }
+    }).catch(() => {});
+
+    form.addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      error.hidden = true;
+      enviar.disabled = true;
+      enviar.textContent = "Investigando…";
+      try {
+        const r = await fetch("/api/reportes", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ giro: form.giro.value, ubicacion: form.ubicacion.value }),
+        });
+        const datos = await r.json();
+        if (!r.ok) throw new Error(datos.error || "Algo salió mal. Intenta de nuevo.");
+        location.href = datos.url;
+      } catch (e) {
+        error.textContent = e.message;
+        error.hidden = false;
+        enviar.disabled = false;
+        enviar.textContent = "Investigar zona";
+      }
+    });
+  </script>
+</body>
+</html>

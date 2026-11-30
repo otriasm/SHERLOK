@@ -1,0 +1,94 @@
+import { describe, expect, it } from "vitest";
+import { reconocerGiro } from "../src/domain/giros.js";
+import { ErrorDirectorio, calcularHechos, generarReporte } from "../src/report/motor.js";
+import { ErrorUbicacion, resolverUbicacion } from "../src/report/ubicacion.js";
+import { CENTRO, CensoFalso, DirectorioFalso, GeocodificadorFalso, dependencias, negociosDeEjemplo } from "./fakes.js";
+
+const cafe = reconocerGiro("cafetería")!;
+const solicitud = { giro: cafe, ubicacion: CENTRO, direccion: "Calle Ficticia 123, Roma Norte, CDMX" };
+
+describe("motor de reportes", () => {
+  it("cuenta competencia a 1 km y de 1 a 2 km, sin duplicados", async () => {
+    const h = await calcularHechos(solicitud, dependencias());
+    expect(h.competencia.en1km).toBe(3);
+    expect(h.competencia.en1a2km).toBe(4);
+    expect(h.competencia.cercanos[0]?.nombre).toBe("Café Uno");
+    expect(h.competencia.cercanos.map((c) => c.distanciaM)).toEqual(
+      [...h.competencia.cercanos.map((c) => c.distanciaM)].sort((a, b) => a - b),
+    );
+  });
+
+  it("hace una sola consulta al DENUE (todos a 2 km) para que 1 km y el anillo sean comparables", async () => {
+    const directorio = new DirectorioFalso(negociosDeEjemplo());
+    await calcularHechos(solicitud, dependencias({ directorio }));
+    expect(directorio.llamadas).toEqual([{ radioM: 2_000, condicion: "todos" }]);
+  });
+
+  it("encuentra generadores relevantes para el giro", async () => {
+    const h = await calcularHechos(solicitud, dependencias());
+    const tipos = h.generadores.porTipo.map((g) => g.tipo);
+    expect(tipos).toEqual(expect.arrayContaining(["educacion", "oficinas", "salud"]));
+    expect(h.generadores.relevantes).toBe(5); // 2 escuelas + 2 oficinas + 1 hospital
+  });
+
+  it("calcula población, NSE, oportunidades y puntaje", async () => {
+    const h = await calcularHechos(solicitud, dependencias());
+    expect(h.poblacion?.poblacion).toBe(25_000);
+    expect(h.nse?.banda).toBeDefined();
+    expect(h.competencia.habitantesPorCompetidor).toBe(8_333);
+    expect(h.oportunidades.length).toBe(5);
+    expect(h.oportunidades.find((o) => o.giroId === "cafeteria")).toBeUndefined();
+    expect(["avanzar", "negociar", "buscar_otra_zona"]).toContain(h.puntaje.veredicto);
+    expect(h.isocrona?.minutos).toEqual([5, 10, 15]);
+    expect(h.fuentes.join(" ")).toMatch(/DENUE/);
+  });
+
+  it("sin censo sigue funcionando con confianza menor", async () => {
+    const h = await calcularHechos(solicitud, dependencias({ censo: new CensoFalso(null) }));
+    expect(h.poblacion).toBeNull();
+    expect(h.nse).toBeNull();
+    expect(h.puntaje.confianza).toBe("baja");
+  });
+
+  it("si el DENUE falla, lanza ErrorDirectorio", async () => {
+    const directorio = new DirectorioFalso([]);
+    directorio.falla = true;
+    await expect(calcularHechos(solicitud, dependencias({ directorio }))).rejects.toBeInstanceOf(ErrorDirectorio);
+  });
+
+  it("guarda el reporte y registra analítica sin datos personales", async () => {
+    const d = dependencias();
+    const r = await generarReporte(solicitud, d);
+    expect(r.id).toBe("rep1");
+    expect(await d.almacen.obtener("rep1")).toEqual(r);
+    const evento = d.analitica.eventos.find((e) => e.nombre === "reporte_generado");
+    expect(evento?.propiedades).toMatchObject({ giro: "cafeteria", redaccion: "plantilla" });
+    expect(JSON.stringify(evento)).not.toMatch(/Ficticia|19\.41|-99\.16/);
+  });
+});
+
+describe("resolver ubicación", () => {
+  const geo = new GeocodificadorFalso();
+
+  it("acepta coordenadas directas", async () => {
+    const r = await resolverUbicacion({ lat: CENTRO.lat, lng: CENTRO.lng }, geo, false);
+    expect(r.ubicacion).toEqual(CENTRO);
+    expect(r.direccion).toBe("Dirección ficticia, CDMX");
+  });
+
+  it("acepta texto con coordenadas y enlaces de Maps sin geocodificador", async () => {
+    expect((await resolverUbicacion({ texto: "19.4194,-99.1617" }, geo, false)).ubicacion).toEqual(CENTRO);
+    expect((await resolverUbicacion({ texto: "https://maps.app.goo.gl/abc" }, geo, false)).ubicacion).toEqual(CENTRO);
+  });
+
+  it("geocodifica direcciones escritas cuando hay geocodificador", async () => {
+    const r = await resolverUbicacion({ texto: "Calle Ficticia 123" }, geo, true);
+    expect(r.direccion).toBe("Calle Ficticia 123, Roma Norte, CDMX");
+  });
+
+  it("explica qué falta cuando no hay geocodificador o la ubicación está fuera de México", async () => {
+    await expect(resolverUbicacion({ texto: "Calle Ficticia 123" }, geo, false)).rejects.toThrow(/Google Maps/);
+    await expect(resolverUbicacion({ texto: "40.4,-3.7" }, geo, false)).rejects.toBeInstanceOf(ErrorUbicacion);
+    await expect(resolverUbicacion({ texto: "" }, geo, false)).rejects.toThrow(/dirección/);
+  });
+});

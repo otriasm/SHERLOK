@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="es-MX">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Calculadora · Sherlok</title>
+  <meta name="description" content="Calcula tu punto de equilibrio y en cuánto tiempo recuperas la inversión de tu negocio.">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;700&display=swap">
+  <link rel="stylesheet" href="/estilos.css">
+</head>
+<body>
+  <header class="barra">
+    <div class="contenedor">
+      <a class="marca" href="/">🔎 Sherlok <small>por trias.lab</small></a>
+      <nav class="nav"><a href="/">Analizar zona</a><a href="/comparar">Comparador</a></nav>
+    </div>
+  </header>
+  <main class="seccion">
+    <div class="contenedor dos-col">
+      <form id="calc" class="tarjeta" novalidate>
+        <span class="etiqueta">Calculadora gratis</span>
+        <h2>Punto de equilibrio</h2>
+        <div class="campo"><label for="inversion">Inversión inicial (MXN)</label><input id="inversion" type="number" min="0" step="100" value="250000" inputmode="decimal"></div>
+        <div class="campo"><label for="fijos">Costos fijos al mes (renta, sueldos, servicios)</label><input id="fijos" type="number" min="0" step="100" value="60000" inputmode="decimal"></div>
+        <div class="campo"><label for="ticket">Ticket promedio por cliente</label><input id="ticket" type="number" min="0" step="1" value="85" inputmode="decimal"></div>
+        <div class="campo"><label for="variable">Costo por venta (insumos, comisiones)</label><input id="variable" type="number" min="0" step="1" value="30" inputmode="decimal"></div>
+        <div class="campo"><label for="dias">Días abiertos al mes</label><input id="dias" type="number" min="1" max="31" step="1" value="26" inputmode="numeric"></div>
+        <div class="campo"><label for="clientes">Clientes al día que esperas (opcional)</label><input id="clientes" type="number" min="0" step="1" value="70" inputmode="numeric"></div>
+      </form>
+      <div class="apilado">
+        <div class="tarjeta" aria-live="polite">
+          <h3>Resultado</h3>
+          <div class="cifras">
+            <div class="cifra"><b id="r-clientes">—</b><span>clientes al día para no perder</span></div>
+            <div class="cifra"><b id="r-ventas">—</b><span>ventas al mes de equilibrio</span></div>
+            <div class="cifra"><b id="r-margen">—</b><span>margen por venta</span></div>
+            <div class="cifra"><b id="r-utilidad">—</b><span>utilidad al mes con tus clientes esperados</span></div>
+            <div class="cifra"><b id="r-meses">—</b><span>meses para recuperar la inversión</span></div>
+          </div>
+          <div id="avisos" class="apilado" style="margin-top:12px"></div>
+        </div>
+        <p class="tenue">Es una estimación sencilla: no incluye impuestos, temporadas ni financiamiento. Úsala para saber si los números tienen sentido antes de firmar.</p>
+      </div>
+    </div>
+  </main>
+  <script type="module">
+    // Mismo cálculo que src/domain/calculadora.ts (probado en test/calculadora.test.ts).
+    const $ = (id) => document.getElementById(id);
+    const peso = new Intl.NumberFormat("es-MX", { style: "currency", currency: "MXN", maximumFractionDigits: 0 });
+    const num = (id) => Number($(id).value) || 0;
+
+    function calcular() {
+      const ticket = num("ticket"), variable = num("variable"), fijos = num("fijos");
+      const dias = Math.max(1, num("dias")), inversion = num("inversion");
+      const esperados = $("clientes").value === "" ? null : num("clientes");
+      const avisos = [];
+      const margen = ticket - variable;
+      let clientesEq = null, ventasEq = null, utilidad = null, meses = null;
+      if (margen <= 0) {
+        avisos.push("El costo por venta es igual o mayor al ticket: con estos números cada venta pierde dinero.");
+      } else {
+        const tickets = fijos / margen;
+        ventasEq = tickets * ticket;
+        clientesEq = Math.ceil(tickets / dias);
+        if (esperados !== null) {
+          utilidad = esperados * dias * margen - fijos;
+          if (utilidad > 0) {
+            meses = Math.round((inversion / utilidad) * 10) / 10;
+            if (meses > 36) avisos.push("La inversión tardaría más de 3 años en recuperarse.");
+          } else {
+            avisos.push("Con los clientes esperados no se alcanza el punto de equilibrio.");
+          }
+        }
+      }
+      $("r-clientes").textContent = clientesEq ?? "—";
+      $("r-ventas").textContent = ventasEq === null ? "—" : peso.format(ventasEq);
+      $("r-margen").textContent = margen > 0 ? peso.format(margen) : "—";
+      $("r-utilidad").textContent = utilidad === null ? "—" : peso.format(utilidad);
+      $("r-meses").textContent = meses ?? "—";
+      $("avisos").replaceChildren(...avisos.map((a) => Object.assign(document.createElement("p"), { className: "error", textContent: a })));
+    }
+    document.getElementById("calc").addEventListener("input", calcular);
+    calcular();
+  </script>
+</body>
+</html>

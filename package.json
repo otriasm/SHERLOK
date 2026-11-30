@@ -1,0 +1,29 @@
+{
+  "name": "sherlok",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Sherlok by trias.lab: reportes de viabilidad de ubicación para negocios en México (INEGI DENUE + Censo 2020 + IA)",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "start": "node dist/src/index.js",
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "censo:cargar": "tsx scripts/cargar-censo.ts"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.1.0",
+    "fastify": "^5.12.7",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.5",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "vitest": "^5.0.5"
+  }
+}

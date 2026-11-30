@@ -1,0 +1,199 @@
+import { randomBytes } from "node:crypto";
+import { areaKm2, distanciaMetros, type LatLng } from "../domain/geo.js";
+import { GENERADORES, GIROS, esCompetencia, tipoGenerador, type Giro, type TipoGenerador } from "../domain/giros.js";
+import { calcularNse } from "../domain/nse.js";
+import { calcularPuntaje, saturacionRelativa } from "../domain/puntaje.js";
+import type { Hechos, Negocio, Reporte } from "../domain/tipos.js";
+import { FUENTES } from "../messages/catalog.js";
+import type { AlmacenReportes, Analitica, Censo, Directorio, ProveedorIsocronas, Redactor } from "../ports.js";
+
+export const RADIO_CERCANO_M = 1_000;
+export const RADIO_AMPLIO_M = 2_000;
+export const MINUTOS_ISOCRONA = [5, 10, 15];
+
+export interface DependenciasMotor {
+  directorio: Directorio;
+  censo: Censo;
+  isocronas: ProveedorIsocronas;
+  redactor: Redactor;
+  almacen: AlmacenReportes;
+  analitica: Analitica;
+  ahora?: () => Date;
+  nuevoId?: () => string;
+  /** Para registrar fallas de servicios opcionales sin datos personales. */
+  alAdvertir?: (mensaje: string) => void;
+}
+
+export interface SolicitudReporte {
+  giro: Giro;
+  ubicacion: LatLng;
+  direccion: string;
+}
+
+export class ErrorDirectorio extends Error {}
+
+/** Arma un reporte completo: consulta fuentes, calcula hechos y puntaje, redacta y guarda. */
+export async function generarReporte(s: SolicitudReporte, d: DependenciasMotor): Promise<Reporte> {
+  const inicio = Date.now();
+  const hechos = await calcularHechos(s, d);
+  const narrativa = await d.redactor.redactar(hechos);
+  const reporte: Reporte = {
+    id: (d.nuevoId ?? idCorto)(),
+    creadoEn: (d.ahora?.() ?? new Date()).toISOString(),
+    hechos,
+    narrativa,
+  };
+  await d.almacen.guardar(reporte);
+  d.analitica.evento("reporte_generado", {
+    giro: s.giro.id,
+    veredicto: hechos.puntaje.veredicto,
+    confianza: hechos.puntaje.confianza,
+    redaccion: narrativa.origen,
+    ms: Date.now() - inicio,
+  });
+  return reporte;
+}
+
+export async function calcularHechos(s: SolicitudReporte, d: DependenciasMotor): Promise<Hechos> {
+  const { giro, ubicacion } = s;
+
+  // Una sola consulta al DENUE: todos los negocios a 2 km. Así la competencia a 1 km y la del
+  // anillo de 1 a 2 km salen de la misma fuente y la comparación entre ambas no tiene sesgo.
+  const todos2km = await d.directorio.buscar(ubicacion, RADIO_AMPLIO_M, "todos").catch(() => {
+    throw new ErrorDirectorio("DENUE no disponible");
+  });
+
+  const [censo1km, isocrona] = await Promise.all([
+    d.censo.resumen(ubicacion, RADIO_CERCANO_M).catch((e: unknown) => {
+      d.alAdvertir?.(`censo: ${String(e)}`);
+      return null;
+    }),
+    d.isocronas.calcular(ubicacion, MINUTOS_ISOCRONA).catch((e: unknown) => {
+      d.alAdvertir?.(`isocronas: ${String(e)}`);
+      return null;
+    }),
+  ]);
+
+  // Competencia: sin duplicados, filtrada por clase SCIAN.
+  const competidores = new Map<string, Negocio & { distanciaM: number }>();
+  for (const n of todos2km) {
+    if (!esCompetencia(giro, n.clase)) continue;
+    const distanciaM = Math.round(distanciaMetros(ubicacion, n.ubicacion));
+    if (distanciaM > RADIO_AMPLIO_M) continue;
+    competidores.set(n.id, { ...n, distanciaM });
+  }
+  const lista = [...competidores.values()].sort((a, b) => a.distanciaM - b.distanciaM);
+  const en1km = lista.filter((c) => c.distanciaM <= RADIO_CERCANO_M).length;
+  const en1a2km = lista.length - en1km;
+  const densidad1km = redondear(en1km / areaKm2(RADIO_CERCANO_M), 2);
+  const densidadAnillo = redondear(en1a2km / areaKm2(RADIO_AMPLIO_M, RADIO_CERCANO_M), 2);
+  const sat = saturacionRelativa(densidad1km, densidadAnillo);
+
+  // Entorno a 1 km
+  const dentro1km = todos2km.filter((n) => distanciaMetros(ubicacion, n.ubicacion) <= RADIO_CERCANO_M);
+  const porClase = new Map<string, number>();
+  for (const n of dentro1km) porClase.set(n.clase, (porClase.get(n.clase) ?? 0) + 1);
+  const principalesClases = [...porClase.entries()]
+    .filter(([clase]) => clase)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 8)
+    .map(([clase, cantidad]) => ({ clase, cantidad }));
+
+  // Generadores de flujo
+  const porTipo = new Map<TipoGenerador, Negocio[]>();
+  for (const n of dentro1km) {
+    const tipo = tipoGenerador(n.clase);
+    if (!tipo) continue;
+    porTipo.set(tipo, [...(porTipo.get(tipo) ?? []), n]);
+  }
+  const generadoresLista = [...porTipo.entries()]
+    .map(([tipo, ns]) => ({
+      tipo,
+      nombre: GENERADORES[tipo].nombre,
+      cantidad: ns.length,
+      ejemplos: ns.slice(0, 3).map((n) => n.nombre),
+    }))
+    .sort((a, b) => b.cantidad - a.cantidad);
+  const relevantes = generadoresLista
+    .filter((g) => giro.generadores.includes(g.tipo))
+    .reduce((s, g) => s + g.cantidad, 0);
+
+  // Población y nivel socioeconómico
+  const nse = censo1km
+    ? calcularNse({
+        escolaridadPromedio: censo1km.escolaridadPromedio,
+        conAuto: censo1km.conAuto,
+        conInternet: censo1km.conInternet,
+        conComputadora: censo1km.conComputadora,
+      })
+    : null;
+
+  // Otros giros con menos competencia por habitante en la zona
+  const oportunidades = GIROS.filter((g) => g.id !== giro.id)
+    .map((g) => {
+      const negocios1km = dentro1km.filter((n) => esCompetencia(g, n.clase)).length;
+      return {
+        giroId: g.id,
+        nombre: g.nombre,
+        negocios1km,
+        habitantesPorNegocio: censo1km ? Math.round(censo1km.poblacion / (negocios1km + 1)) : null,
+      };
+    })
+    .sort((a, b) => (b.habitantesPorNegocio ?? -b.negocios1km) - (a.habitantesPorNegocio ?? -a.negocios1km))
+    .slice(0, 5);
+
+  const puntaje = calcularPuntaje({
+    competencia1km: en1km,
+    densidad1km,
+    densidadAnillo,
+    poblacion1km: censo1km?.poblacion ?? null,
+    generadoresRelevantes: giro.generadores.length > 0 ? relevantes : null,
+    nse: nse?.indice ?? null,
+    nseObjetivo: giro.nseObjetivo,
+    agebsConDato: censo1km?.agebs ?? 0,
+  });
+
+  const fuentes = [FUENTES.denue];
+  if (censo1km) fuentes.push(FUENTES.censo, FUENTES.nse);
+  if (isocrona) fuentes.push(FUENTES.ors);
+  fuentes.push(FUENTES.osm);
+
+  return {
+    giro: { id: giro.id, nombre: giro.nombre, perfilCliente: giro.perfilCliente },
+    ubicacion,
+    direccion: s.direccion,
+    radiosM: [RADIO_CERCANO_M, RADIO_AMPLIO_M],
+    competencia: {
+      en1km,
+      en1a2km,
+      densidad1km,
+      densidadAnillo,
+      saturacionRelativa: sat === null ? null : redondear(sat, 2),
+      habitantesPorCompetidor: censo1km && en1km > 0 ? Math.round(censo1km.poblacion / en1km) : null,
+      cercanos: lista.slice(0, 40).map((c) => ({
+        nombre: c.nombre,
+        distanciaM: c.distanciaM,
+        estrato: c.estrato,
+        ubicacion: c.ubicacion,
+      })),
+    },
+    generadores: { relevantes, porTipo: generadoresLista },
+    poblacion: censo1km,
+    nse,
+    entorno: { negocios1km: dentro1km.length, principalesClases },
+    oportunidades,
+    isocrona,
+    puntaje,
+    fuentes,
+  };
+}
+
+const redondear = (n: number, decimales: number): number => {
+  const f = 10 ** decimales;
+  return Math.round(n * f) / f;
+};
+
+/** Id corto y no adivinable para enlaces compartibles. */
+export function idCorto(): string {
+  return randomBytes(9).toString("base64url");
+}
