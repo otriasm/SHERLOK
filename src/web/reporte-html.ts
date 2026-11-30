@@ -144,7 +144,7 @@ export function renderReporte(rep: VistaReporte, opciones: { urlPublica: string;
       <div class="cifra"><b>${formatoEntero(h.competencia.en1a2km)}</b><span>competidores de 1 a 2 km</span></div>
       <div class="cifra"><b>${p ? formatoEntero(p.poblacion) : "Sin dato"}</b><span>habitantes a 1 km</span></div>
       <div class="cifra"><b>${p ? formatoEntero(p.viviendasHabitadas) : "Sin dato"}</b><span>viviendas habitadas a 1 km</span></div>
-      <div class="cifra"><b>${h.competencia.habitantesPorCompetidor !== null ? formatoEntero(h.competencia.habitantesPorCompetidor) : "—"}</b><span>habitantes por competidor</span></div>
+      <div class="cifra"><b>${h.competencia.habitantesPorCompetidor !== null ? formatoEntero(h.competencia.habitantesPorCompetidor) : "—"}</b><span>habitantes por negocio del giro (contando el tuyo)</span></div>
       <div class="cifra"><b>${h.nse ? esc(h.nse.banda) : "Sin dato"}</b><span>nivel socioeconómico${h.nse ? ` (${h.nse.indice}/100)` : ""}</span></div>
     </div>
   </section>

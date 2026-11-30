@@ -221,3 +221,44 @@ describe("calculadora", () => {
     expect(r.avisos[0]).toMatch(/pierde dinero/);
   });
 });
+
+describe("calibración empírica", () => {
+  it("calcula cuantiles y percentiles con interpolación y empates", async () => {
+    const { cuantiles, percentil } = await import("../src/domain/calibracion.js");
+    const q = cuantiles(Array.from({ length: 101 }, (_, i) => i)); // 0..100
+    expect(q).toHaveLength(21);
+    expect(q[10]).toBe(50);
+    expect(percentil(50, q)).toBe(50);
+    expect(percentil(52.5, q)).toBe(53);
+    expect(percentil(-1, q)).toBe(0);
+    expect(percentil(1_000, q)).toBe(100);
+    // Con muchos ceros (p. ej. purificadoras sin generadores), 0 queda a media tabla, no en 0.
+    const ceros = cuantiles([0, 0, 0, 0, 0, 0, 0, 0, 5, 10]);
+    expect(percentil(0, ceros)).toBeGreaterThan(30);
+  });
+
+  it("con calibración, una zona típica sale a media tabla y una saturada baja", async () => {
+    const { cuantiles } = await import("../src/domain/calibracion.js");
+    const cal = {
+      region: "Ciudad de Prueba",
+      habitantesPorCompetidor: cuantiles([200, 400, 600, 800, 1_000, 1_200, 1_400, 1_600, 1_800, 2_000]),
+      generadoresRelevantes: cuantiles([10, 20, 30, 40, 50, 60, 70, 80, 90, 100]),
+      poblacion1km: cuantiles([10_000, 20_000, 30_000, 40_000, 50_000, 60_000, 70_000]),
+    };
+    const tipica = calcularPuntaje({
+      competencia1km: 39, densidad1km: 12.4, densidadAnillo: 12.4, poblacion1km: 40_000,
+      generadoresRelevantes: 55, nse: 60, nseObjetivo: [50, 100], agebsConDato: 10, calibracion: cal,
+    });
+    expect(tipica.componentes.find((c) => c.clave === "mercado")!.valor).toBe(50);
+    expect(tipica.componentes.find((c) => c.clave === "generadores")!.valor).toBe(50);
+    expect(tipica.componentes.find((c) => c.clave === "mercado")!.explicacion).toMatch(/50% de las zonas de Ciudad de Prueba/);
+    expect(tipica.veredicto).toBe("negociar");
+
+    const saturada = calcularPuntaje({
+      competencia1km: 199, densidad1km: 63, densidadAnillo: 30, poblacion1km: 40_000,
+      generadoresRelevantes: 55, nse: 60, nseObjetivo: [50, 100], agebsConDato: 10, calibracion: cal,
+    });
+    expect(saturada.componentes.find((c) => c.clave === "competencia")!.valor).toBeLessThan(10);
+    expect(saturada.total).toBeLessThan(tipica.total);
+  });
+});

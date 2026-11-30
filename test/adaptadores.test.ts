@@ -213,3 +213,36 @@ describe("limitador", () => {
     expect(l.permitir("a")).toBe(true);
   });
 });
+
+describe("caché del DENUE", () => {
+  it("guarda, reutiliza, vence y no guarda respuestas vacías", async () => {
+    const { DirectorioConCache } = await import("../src/adapters/denue-cache.js");
+    const negocio = { id: "1", nombre: "Café", clase: "Cafeterías", estrato: "0 a 5 personas", ubicacion: CENTRO };
+    let respuesta = [negocio];
+    const origen = { buscar: vi.fn(async () => respuesta) };
+    let t = 0;
+    const cache = new DirectorioConCache(origen, { archivo: ":memory:", ttlMs: 1_000, ahora: () => t });
+
+    expect(await cache.buscar(CENTRO, 2_000, "todos")).toEqual([negocio]);
+    expect(await cache.buscar({ lat: CENTRO.lat + 0.00001, lng: CENTRO.lng }, 2_000, "todos")).toEqual([negocio]); // ~1 m
+    expect(origen.buscar).toHaveBeenCalledTimes(1);
+    expect(cache.aciertos).toBe(1);
+
+    t = 2_000; // vencida
+    await cache.buscar(CENTRO, 2_000, "todos");
+    expect(origen.buscar).toHaveBeenCalledTimes(2);
+
+    respuesta = [];
+    await cache.buscar(CENTRO, 1_000, "todos");
+    await cache.buscar(CENTRO, 1_000, "todos");
+    expect(origen.buscar).toHaveBeenCalledTimes(4); // los vacíos no se guardan
+  });
+
+  it("dos consultas simultáneas del mismo punto hacen una sola llamada", async () => {
+    const { DirectorioConCache } = await import("../src/adapters/denue-cache.js");
+    const origen = { buscar: vi.fn(async () => [{ id: "1", nombre: "x", clase: "y", estrato: "", ubicacion: CENTRO }]) };
+    const cache = new DirectorioConCache(origen, { archivo: ":memory:" });
+    await Promise.all([cache.buscar(CENTRO, 2_000, "todos"), cache.buscar(CENTRO, 2_000, "todos")]);
+    expect(origen.buscar).toHaveBeenCalledTimes(1);
+  });
+});

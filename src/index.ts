@@ -1,10 +1,11 @@
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { RedactorClaude } from "./adapters/claude-redactor.js";
 import { CensoEnMemoria, CensoVacio } from "./adapters/censo-json.js";
 import { CensoDemo, DirectorioDemo } from "./adapters/demo.js";
 import { DenueDirectorio } from "./adapters/denue.js";
+import { DirectorioConCache } from "./adapters/denue-cache.js";
 import { GoogleGeocodificador, SinGeocodificador } from "./adapters/google-geocoding.js";
 import { CorreoEnMemoria, CorreoNoConfigurado, CorreoResend } from "./adapters/correo.js";
 import { AnaliticaConsola } from "./adapters/memoria.js";
@@ -15,6 +16,7 @@ import { OrsIsocronas, SinIsocronas } from "./adapters/openrouteservice.js";
 import { PdfPlaywright } from "./adapters/pdf-playwright.js";
 import { leerConfig } from "./config.js";
 import { crearServidor } from "./http/servidor.js";
+import type { Calibracion } from "./domain/calibracion.js";
 import type { Censo, Directorio } from "./ports.js";
 import { RedactorPlantilla } from "./report/plantilla.js";
 
@@ -29,7 +31,9 @@ if (demo) {
   directorio = new DirectorioDemo();
   censo = new CensoDemo();
 } else {
-  directorio = new DenueDirectorio({ token: config.DENUE_TOKEN ?? "" });
+  directorio = new DirectorioConCache(new DenueDirectorio({ token: config.DENUE_TOKEN ?? "" }), {
+    archivo: path.resolve(raiz, config.CACHE_DENUE),
+  });
   const archivos = config.CENSO_ARCHIVOS.split(",").map((s) => s.trim()).filter(Boolean);
   if (archivos.length > 0) {
     const enMemoria = await CensoEnMemoria.desdeArchivos(archivos.map((a) => path.resolve(raiz, a)));
@@ -48,6 +52,11 @@ const redactor = config.ANTHROPIC_API_KEY
       alDescartar: (motivo) => analitica.evento("redaccion_descartada", { motivo }),
     })
   : new RedactorPlantilla();
+
+const calibracion = existsSync(path.resolve(raiz, config.CALIBRACION))
+  ? (JSON.parse(readFileSync(path.resolve(raiz, config.CALIBRACION), "utf8")) as Calibracion)
+  : null;
+if (!calibracion) console.warn(`Sin calibración (${config.CALIBRACION}): el puntaje usa escalas fijas de respaldo.`);
 
 const almacen = new AlmacenSqlite({
   archivo: demo ? ":memory:" : path.resolve(raiz, config.BASE_DATOS),
@@ -82,6 +91,7 @@ const app = crearServidor({
     redactor,
     almacen,
     analitica,
+    calibracion,
     alAdvertir: (m) => analitica.evento("fuente_opcional_fallo", { detalle: m.slice(0, 120) }),
   },
   cuentas: almacen,

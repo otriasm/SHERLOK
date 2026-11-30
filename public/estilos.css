@@ -169,3 +169,5 @@ ul.lista li { margin-bottom: 6px; }
 .precio { font-family: "Space Grotesk", sans-serif; font-size: 2rem; font-weight: 700; margin: 0; }
 .bloqueo { border: 2px dashed var(--acento); background: linear-gradient(180deg, var(--acento-fondo), var(--superficie) 60%); }
 #aviso.error { color: var(--rojo); background: var(--rojo-fondo); }
+
+.boton.chico { padding: 8px 14px; font-size: 0.9rem; }

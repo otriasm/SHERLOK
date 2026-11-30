@@ -25,6 +25,12 @@ const Esquema = z.object({
   /** Solicitudes de reporte por IP por minuto. */
   LIMITE_POR_MINUTO: z.coerce.number().int().positive().default(10),
 
+  /** Distribuciones de la ciudad para el puntaje (genera con `npm run calibrar`). */
+  CALIBRACION: z.string().default("src/data/calibracion-cdmx.json"),
+
+  /** Caché del DENUE (SQLite, separada de la base de datos de cuentas: se puede borrar sin perder nada). */
+  CACHE_DENUE: z.string().default("data/cache-denue.db"),
+
   /** Archivo SQLite con reportes, cuentas y créditos. Respáldalo: ahí está el dinero. */
   BASE_DATOS: z.string().default("data/sherlok.db"),
   /** Créditos de regalo al crear cuenta (1 = primer reporte completo gratis). */

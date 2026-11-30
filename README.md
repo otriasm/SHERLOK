@@ -15,6 +15,8 @@
 | Alcance a pie de 5, 10 y 15 min | OpenRouteService (opcional) | Isócronas |
 | Resumen, señales, riesgos, siguientes pasos | Claude (opcional) | Redacta **solo con las cifras calculadas**: si escribe un número que no está en los datos, el texto se descarta y se usa la plantilla |
 
+**Calibrado con datos reales.** Cada medida se compara contra 120 zonas reales de CDMX para el mismo giro (`src/data/calibracion-cdmx.json`, generado con `npm run calibrar`). Por eso el reporte dice cosas como "más holgado que el 72% de las zonas de Ciudad de México". Validación sobre 320 reportes en 40 zonas nuevas: cerca de 25% Avanzar, 55% Negociar y 18% Buscar otra zona, parejo entre giros. Para otra ciudad, se carga su Censo y se corre `npm run calibrar` con su archivo.
+
 **Puntaje (0–100)**, con todos los pesos a la vista en `src/domain/puntaje.ts`:
 competencia 40%, mercado 25%, generadores 20% y afinidad socioeconómica 15%. Con 65 o más el veredicto es avanzar; de 45 a 64, negociar; con menos de 45, buscar otra zona.
 
@@ -65,6 +67,8 @@ Detrás de un proxy HTTPS (por ejemplo, en un entorno de nube con red limitada),
 - Una consulta "todos" a 2 km en Roma Norte trae ~19 mil negocios (~14 MB) y tarda de 3 a 20 segundos. Por eso el límite de tiempo es de 45 s y hay un reintento ante fallas de red.
 - Las clases de los 16 giros y 7 generadores se validaron contra las 631 clases reales de Roma Norte. Se corrigieron los casos donde un giro atrapaba clases ajenas (mayoristas de abarrotes y papelería, "clínicas de belleza" como salud, "investigación de mercados" como comercio, renta de autobuses como transporte).
 - Censo CDMX: 2,431 de 2,433 AGEB unidas a su polígono; población total de 9,138,524 personas.
+- Con los umbrales fijos iniciales casi todo salía "Avanzar": el tope de generadores era 25 y la zona típica de CDMX tiene 69. Se reemplazaron por percentiles contra zonas reales.
+- Sin Google Maps, la zona se nombra con la colonia más común entre los negocios cercanos del DENUE ("Col. Obrera (zona aproximada)"), y en la página de inicio se puede marcar el punto en un mapa o usar la ubicación del teléfono.
 
 | Variable | ¿Obligatoria? | Para qué |
 |---|---|---|
@@ -76,6 +80,8 @@ Detrás de un proxy HTTPS (por ejemplo, en un entorno de nube con red limitada),
 | `RESEND_API_KEY` | Para cobrar | Correos con el enlace para entrar |
 | `STRIPE_SECRET_KEY` + `STRIPE_WEBHOOK_SECRET` | Para cobrar | Pagos con tarjeta y OXXO |
 | `BASE_DATOS` | — | Archivo SQLite (por defecto `data/sherlok.db`). Respáldalo |
+| `CACHE_DENUE` | — | Caché de consultas al DENUE (7 días). Se puede borrar sin perder nada |
+| `CALIBRACION` | — | Distribuciones de la ciudad para el puntaje (por defecto CDMX) |
 
 ## API
 

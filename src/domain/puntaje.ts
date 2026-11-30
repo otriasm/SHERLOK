@@ -1,3 +1,4 @@
+import { percentil } from "./calibracion.js";
 import type { ComponentePuntaje, Confianza, Puntaje, Veredicto } from "./tipos.js";
 import { formatoEntero } from "./texto.js";
 
@@ -28,6 +29,21 @@ export interface EntradaPuntaje {
   nse: number | null;
   nseObjetivo: [number, number];
   agebsConDato: number;
+  /**
+   * Distribuciones de la ciudad para este giro (cuantiles de `Calibracion`). Si están, cada medida
+   * se puntúa como percentil frente a zonas reales; si no, se usan las escalas fijas de respaldo.
+   */
+  calibracion?: {
+    region: string;
+    habitantesPorCompetidor: number[];
+    generadoresRelevantes: number[];
+    poblacion1km: number[];
+  };
+}
+
+/** " 72% de las zonas de Ciudad de México" (se antepone "más que el"). */
+function frasePercentil(p: number, region: string): string {
+  return ` ${p}% de las zonas de ${region}`;
 }
 
 const acotar = (x: number): number => Math.max(0, Math.min(1, x));
@@ -48,7 +64,31 @@ export function calcularPuntaje(e: EntradaPuntaje): Puntaje {
 
   // 1) Competencia
   const sat = saturacionRelativa(e.densidad1km, e.densidadAnillo);
-  if (e.competencia1km === 0) {
+  const cal = e.calibracion;
+  const pobOk = e.poblacion1km !== null && e.poblacion1km > 0;
+  if (cal && pobOk) {
+    // Relativa (vs. alrededores) + absoluta (habitantes por competidor vs. zonas reales de la ciudad).
+    // +1 = el propio negocio; es la misma fórmula con que se calibró.
+    const r = sat ?? 1;
+    const relativa = 100 * acotar((2 - r) / 1.5);
+    const hpc = Math.round(e.poblacion1km! / (e.competencia1km + 1));
+    const pct = percentil(hpc, cal.habitantesPorCompetidor);
+    const valor = Math.round(pct === null ? relativa : (relativa + pct) / 2);
+    const textoRelativo =
+      r <= 0.9 ? "Menos competencia que en los alrededores" : r <= 1.2 ? "Competencia parecida a la de los alrededores" : "Más saturada que sus alrededores";
+    componentes.push({
+      clave: "competencia",
+      nombre: "Competencia",
+      peso: PESOS.competencia,
+      valor,
+      explicacion: `${textoRelativo}. ${formatoEntero(hpc)} habitantes por negocio del giro a 1 km${
+        pct === null ? "" : `: más holgado que el${frasePercentil(pct, cal.region)}`
+      }.`,
+    });
+    if (e.competencia1km === 0) {
+      avisos.push("No aparece competencia directa a 1 km. Puede ser una oportunidad o una señal de poca demanda: conviene verificar en campo.");
+    }
+  } else if (e.competencia1km === 0) {
     componentes.push({
       clave: "competencia",
       nombre: "Competencia",
@@ -88,27 +128,34 @@ export function calcularPuntaje(e: EntradaPuntaje): Puntaje {
 
   // 2) Mercado (población a 1 km), escala logarítmica de 3,000 a 40,000 habitantes.
   if (e.poblacion1km !== null && e.poblacion1km > 0) {
-    const valor = Math.round(100 * acotar(Math.log(e.poblacion1km / 3_000) / Math.log(40_000 / 3_000)));
+    const pct = cal ? percentil(e.poblacion1km, cal.poblacion1km) : null;
+    const valor =
+      pct ?? Math.round(100 * acotar(Math.log(e.poblacion1km / 3_000) / Math.log(40_000 / 3_000)));
     componentes.push({
       clave: "mercado",
       nombre: "Mercado cercano",
       peso: PESOS.mercado,
       valor,
-      explicacion: `${formatoEntero(e.poblacion1km)} habitantes a 1 km.`,
+      explicacion: `${formatoEntero(e.poblacion1km)} habitantes a 1 km${
+        pct === null || !cal ? "" : `: más que el${frasePercentil(pct, cal.region)}`
+      }.`,
     });
   } else {
     avisos.push("No hay datos del Censo cargados para esta zona; el puntaje no considera la población.");
   }
 
-  // 3) Generadores de flujo relevantes para el giro (25 o más = máximo).
+  // 3) Generadores de flujo relevantes para el giro. Sin calibración: 25 o más = máximo.
   if (e.generadoresRelevantes !== null) {
-    const valor = Math.round(100 * acotar(e.generadoresRelevantes / 25));
+    const pct = cal ? percentil(e.generadoresRelevantes, cal.generadoresRelevantes) : null;
+    const valor = pct ?? Math.round(100 * acotar(e.generadoresRelevantes / 25));
     componentes.push({
       clave: "generadores",
       nombre: "Generadores de flujo",
       peso: PESOS.generadores,
       valor,
-      explicacion: `${formatoEntero(e.generadoresRelevantes)} generadores relevantes a 1 km.`,
+      explicacion: `${formatoEntero(e.generadoresRelevantes)} generadores relevantes a 1 km${
+        pct === null || !cal ? "" : `: más que el${frasePercentil(pct, cal.region)}`
+      }.`,
     });
   }
 

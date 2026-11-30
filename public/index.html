@@ -44,7 +44,12 @@
           <div class="campo">
             <label for="ubicacion">¿Dónde?</label>
             <input id="ubicacion" name="ubicacion" placeholder="Dirección, enlace de Google Maps o coordenadas" required>
-            <p class="ayuda">Ejemplo: «Álvaro Obregón 120, Roma Norte, CDMX» o pega el enlace de «Compartir» de Maps.</p>
+            <p class="ayuda">Pega el enlace de «Compartir» de Google Maps, escribe la dirección o marca el punto en el mapa.</p>
+            <div class="acciones" style="margin-top:8px">
+              <button class="boton secundario chico" type="button" id="abrir-mapa">📍 Elegir en el mapa</button>
+              <button class="boton secundario chico" type="button" id="mi-ubicacion">Usar mi ubicación</button>
+            </div>
+            <div id="selector" class="mapa" style="height:300px;margin-top:10px" hidden></div>
           </div>
           <div id="error" class="error" role="alert" hidden></div>
           <button class="boton" type="submit" id="enviar" style="width:100%">Investigar zona</button>
@@ -194,11 +199,55 @@ Authorization: Bearer sk_sherlok_…
       }));
     }).catch(() => {});
 
+    // ---- Elegir el punto en el mapa (Leaflet + OpenStreetMap, se carga solo si se usa) ----
+    const campo = form.ubicacion;
+    let mapa = null, marca = null;
+    const fijar = (lat, lng) => {
+      campo.value = `${lat.toFixed(6)}, ${lng.toFixed(6)}`;
+      if (mapa) {
+        if (marca) marca.setLatLng([lat, lng]); else marca = L.marker([lat, lng]).addTo(mapa);
+        mapa.setView([lat, lng], Math.max(mapa.getZoom(), 16));
+      }
+    };
+    function cargarLeaflet() {
+      if (window.L) return Promise.resolve();
+      return new Promise((ok, mal) => {
+        const css = Object.assign(document.createElement("link"), { rel: "stylesheet", href: "https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" });
+        const js = Object.assign(document.createElement("script"), { src: "https://unpkg.com/leaflet@1.9.4/dist/leaflet.js", onload: ok, onerror: mal });
+        document.head.append(css, js);
+      });
+    }
+    document.getElementById("abrir-mapa").addEventListener("click", async () => {
+      const div = document.getElementById("selector");
+      div.hidden = false;
+      if (mapa) return;
+      try { await cargarLeaflet(); } catch { div.textContent = "No se pudo cargar el mapa."; return; }
+      mapa = L.map(div).setView([19.4326, -99.1332], 12);
+      L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "&copy; colaboradores de OpenStreetMap" }).addTo(mapa);
+      mapa.on("click", (e) => fijar(e.latlng.lat, e.latlng.lng));
+      const m = campo.value.match(/(-?\d+\.\d+)\s*,\s*(-?\d+\.\d+)/);
+      if (m) fijar(Number(m[1]), Number(m[2]));
+    });
+    document.getElementById("mi-ubicacion").addEventListener("click", () => {
+      if (!navigator.geolocation) return;
+      navigator.geolocation.getCurrentPosition(
+        (p) => fijar(p.coords.latitude, p.coords.longitude),
+        () => { error.textContent = "No pudimos obtener tu ubicación. Elige el punto en el mapa."; error.hidden = false; },
+        { enableHighAccuracy: true, timeout: 10000 },
+      );
+    });
+
+    // ---- Avance mientras se arma el reporte (una zona densa tarda unos segundos) ----
+    const pasos = ["Buscando negocios en el DENUE…", "Cruzando con el Censo 2020…", "Comparando con zonas de la ciudad…", "Calculando el veredicto…"];
+    let reloj = null;
+
     form.addEventListener("submit", async (ev) => {
       ev.preventDefault();
       error.hidden = true;
       enviar.disabled = true;
-      enviar.textContent = "Investigando…";
+      let i = 0;
+      enviar.textContent = pasos[0];
+      reloj = setInterval(() => { i = Math.min(i + 1, pasos.length - 1); enviar.textContent = pasos[i]; }, 2500);
       try {
         const r = await fetch("/api/reportes", {
           method: "POST",
@@ -209,6 +258,7 @@ Authorization: Bearer sk_sherlok_…
         if (!r.ok) throw new Error(datos.error || "Algo salió mal. Intenta de nuevo.");
         location.href = datos.url;
       } catch (e) {
+        clearInterval(reloj);
         error.textContent = e.message;
         error.hidden = false;
         enviar.disabled = false;
