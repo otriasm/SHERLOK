@@ -18,10 +18,13 @@ describe("motor de reportes", () => {
     );
   });
 
-  it("hace una sola consulta al DENUE (todos a 2 km) para que 1 km y el anillo sean comparables", async () => {
+  it("consulta todo a 1 km y la competencia a 2 km por la palabra de su clase, en paralelo", async () => {
     const directorio = new DirectorioFalso(negociosDeEjemplo());
     await calcularHechos(solicitud, dependencias({ directorio }));
-    expect(directorio.llamadas).toEqual([{ radioM: 2_000, condicion: "todos" }]);
+    expect(directorio.llamadas).toEqual([
+      { radioM: 1_000, condicion: "todos" },
+      { radioM: 2_000, condicion: "cafeterias" },
+    ]);
   });
 
   it("encuentra generadores relevantes para el giro", async () => {

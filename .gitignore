@@ -7,3 +7,6 @@ data/raw/
 data/*.db
 data/*.db-*
 capturas/
+.netlify
+privado/netlify/functions/
+privado/public/

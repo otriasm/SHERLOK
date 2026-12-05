@@ -1,0 +1,13 @@
+# Sitio privado de Sherlok. Se publica tal cual: no hay paso de compilación en Netlify.
+# Antes de publicar: npm run privado:construir
+[build]
+  publish = "public"
+  functions = "netlify/functions"
+  command = ""
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Robots-Tag = "noindex, nofollow"
+    Referrer-Policy = "no-referrer"
+    X-Frame-Options = "DENY"

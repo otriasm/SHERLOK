@@ -1,0 +1,357 @@
+<title>Sherlok privado</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+/* Sherlok · buscador privado (trias.lab). Mismo sistema visual que el demo.
+   IDEA a detective's case file on one street corner: the point, its rings, and who is already there
+   PICTURE a radar of the real competitors within 1 and 2 km, drawn to scale around the point
+   COLOUR trias.lab: white ground, night #140f2e bands, violet #694ed6 structure, fuchsia #c137a2 action
+   TYPE Plus Jakarta Sans 800 titles, 400 text
+   LAYOUT laptop: night hero split title/form; report = night cover with score + radar, then cards. phone: stacked, radar after the cover */
+:root{color-scheme:light;--violet-50:#f5f3fc;--violet-500:#694ed6;--violet-700:#4b36a8;--fuchsia-50:#fbf3f9;--fuchsia-100:#f6dff0;--fuchsia-300:#e9a6da;--fuchsia-500:#c137a2;--fuchsia-700:#a12a86;--fuchsia-900:#7e1f69;--night-950:#0d0a20;--night-900:#140f2e;--night-800:#221a4a;--night-700:#3a3166;--night-600:#4a4180;--ink-900:#1c1733;--ink-700:#2e2848;--ink-500:#5b5670;--lav-100:#e4e0f2;--lav-200:#d6d0ec;--lav-300:#c9c3e3;--lav-400:#a39cc4;--verde:#1d6b45;--verde-f:#e2f3ea;--ambar:#7a5200;--ambar-f:#fbefd2;--rojo:#a3261b;--rojo-f:#fbe4e1}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:#fff;color:var(--ink-700);font:400 16px/1.6 "Plus Jakarta Sans",system-ui,sans-serif;overflow-x:clip;-webkit-font-smoothing:antialiased}
+h1,h2,h3{color:var(--ink-900);margin:0 0 .5em;letter-spacing:-.02em}
+h1{font-size:clamp(34px,5.2vw,60px);font-weight:800;line-height:1.05}
+h2{font-size:clamp(24px,2.8vw,32px);font-weight:700;line-height:1.15}
+h3{font-size:17px;font-weight:700;line-height:1.3}
+p{margin:0 0 1em}
+button{font:inherit}
+.g{padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.in{max-width:1180px;margin:0 auto}
+.aviso{background:var(--fuchsia-900);color:#fff;font-size:13px;font-weight:600;text-align:center;padding-block:7px;margin-top:calc(-1*env(safe-area-inset-top,0px));padding-top:calc(env(safe-area-inset-top,0px) + 7px)}
+.top{background:var(--night-900)}
+.top .in{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 24px;min-height:68px}
+.marca{display:inline-flex;align-items:center;gap:8px;color:#fff;font-size:21px;font-weight:800;letter-spacing:-.5px;background:none;border:0;cursor:pointer;padding:0}
+.marca small{color:var(--lav-400);font-size:13px;font-weight:600;letter-spacing:0}
+.punto{width:14px;height:14px;margin-right:8px;border-radius:50%;background:var(--fuchsia-500);box-shadow:8px 0 0 var(--violet-500)}
+.top .nav{display:flex;gap:22px;color:var(--lav-100);font-size:15px}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:0 24px;border:0;border-radius:999px;background:var(--fuchsia-500);color:#fff;font-size:15px;font-weight:700;cursor:pointer;text-decoration:none}
+.btn:hover{background:var(--fuchsia-700)}
+.btn:disabled{opacity:.6;cursor:wait}
+.btn.sec{background:transparent;color:var(--ink-900);border:1px solid var(--lav-200)}
+.btn.sec:hover{background:var(--violet-50)}
+.osc .btn.sec{color:#fff;border-color:var(--night-600)}
+.osc .btn.sec:hover{background:var(--night-800)}
+:focus-visible{outline:3px solid var(--fuchsia-500);outline-offset:3px}
+.eti{display:block;margin-bottom:10px;color:var(--fuchsia-700);font-size:13px;font-weight:700;letter-spacing:2px;text-transform:uppercase}
+.osc .eti{color:var(--fuchsia-300)}
+.osc{background:var(--night-900);color:var(--lav-300)}
+.osc h1,.osc h2{color:#fff}
+.osc h1 em{font-style:normal;color:var(--fuchsia-300)}
+.heroe{padding-block:clamp(36px,6vw,72px) clamp(48px,7vw,88px)}
+.heroe .in{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:40px;align-items:start}
+.bajada{font-size:clamp(17px,1.8vw,20px);max-width:34ch}
+.card{background:#fff;border:1px solid var(--lav-100);border-radius:20px;padding:24px}
+.form{box-shadow:0 12px 40px rgba(60,40,140,.08);border-color:transparent;color:var(--ink-700)}
+.form label{display:block;color:var(--ink-900);font-size:14px;font-weight:700;margin:0 0 8px}
+.ej{display:grid;gap:8px;margin-bottom:18px}
+.ej button{display:flex;justify-content:space-between;align-items:center;gap:12px;width:100%;min-height:52px;padding:10px 16px;border:1px solid var(--lav-200);border-radius:12px;background:#fff;color:var(--ink-900);text-align:left;cursor:pointer}
+.ej button:hover{background:var(--violet-50)}
+.ej button[aria-pressed=true]{border:2px solid var(--fuchsia-500);background:var(--fuchsia-50)}
+.ej b{font-weight:700}
+.ej span{color:var(--ink-500);font-size:14px}
+.nota{font-size:13px;color:var(--ink-500);margin:10px 0 0;text-align:center}
+.pasos{list-style:none;margin:16px 0 0;padding:0;font-size:15px}
+.pasos li{display:flex;gap:10px;align-items:center;padding:6px 0;color:var(--ink-500)}
+.pasos li::before{content:"";width:18px;height:18px;border-radius:50%;border:2px solid var(--lav-200);flex:none}
+.pasos li.ok{color:var(--ink-900)}
+.pasos li.ok::before{background:var(--violet-500);border-color:var(--violet-500)}
+.sec2{padding-block:clamp(40px,6vw,72px)}
+.tres{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.n{display:inline-grid;place-items:center;width:34px;height:34px;margin-bottom:12px;border-radius:50%;background:var(--violet-500);color:#fff;font-weight:800}
+.pie{background:var(--night-950);color:var(--lav-400);font-size:14px;padding-block:24px}
+.pie .in{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px 24px}
+/* reporte */
+.portada{border-radius:24px;padding:clamp(22px,4vw,40px);display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:32px;align-items:center}
+.portada h1{font-size:clamp(28px,3.6vw,44px)}
+.ver{display:flex;flex-wrap:wrap;gap:20px;align-items:center;margin:18px 0}
+.gauge{width:120px;height:120px;flex:none}
+.chip{display:inline-flex;padding:6px 14px;border-radius:999px;font-size:13px;font-weight:700;letter-spacing:1px;text-transform:uppercase}
+.avanzar{background:var(--verde-f);color:var(--verde)}.negociar{background:var(--ambar-f);color:var(--ambar)}.buscar_otra_zona{background:var(--rojo-f);color:var(--rojo)}
+.radar{position:relative;aspect-ratio:1;width:100%;max-width:440px;justify-self:center}
+.radar svg{position:absolute;inset:0;width:100%;height:100%}
+.radar text{paint-order:stroke;stroke:#140f2e;stroke-width:4px;font-weight:600}
+.radar-pie{font-size:13px;color:var(--lav-400);text-align:center;margin-top:8px;min-height:20px}
+.cifras{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.cifra{background:var(--night-900);border-radius:20px;padding:20px}
+.cifra b{display:block;color:var(--fuchsia-300);font-size:clamp(26px,3vw,38px);font-weight:800;letter-spacing:-1.5px;line-height:1;white-space:nowrap}
+.cifra span{display:block;margin-top:10px;color:var(--lav-300);font-size:14px;line-height:1.45}
+.dos{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.pila>*+*{margin-top:16px}
+ul.l{margin:0;padding-left:1.2em}ul.l li{margin-bottom:8px}ul.l li::marker{color:var(--violet-500)}
+.scroll{overflow-x:auto;border:1px solid var(--lav-100);border-radius:20px}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th{padding:12px 16px;background:var(--violet-50);color:var(--ink-500);font-size:12px;letter-spacing:1px;text-transform:uppercase;text-align:left;border-bottom:1px solid var(--lav-100)}
+td{padding:12px 16px;border-bottom:1px solid var(--lav-100);vertical-align:top}
+td:first-child{color:var(--ink-900);font-weight:700}
+tr:last-child td{border-bottom:0}
+.barra{height:8px;border-radius:3px;background:var(--lav-100);overflow:hidden;min-width:90px}.barra i{display:block;height:100%;background:var(--violet-500)}
+.nw{white-space:nowrap}
+.candado{border:2px dashed var(--fuchsia-500);background:var(--fuchsia-50)}
+.acc{display:flex;flex-wrap:wrap;gap:12px}
+.tenue{color:var(--ink-500)}
+.modal{position:fixed;inset:0;background:rgba(13,10,32,.6);display:grid;place-items:center;padding:16px;z-index:5}
+.modal .card{max-width:440px;width:100%}
+.modal input{width:100%;min-height:48px;padding:12px 16px;border:1px solid var(--lav-200);border-radius:12px;font:16px "Plus Jakarta Sans",sans-serif;margin-bottom:14px}
+.ok-msg{background:var(--verde-f);color:var(--verde);border-radius:12px;padding:12px 16px;font-weight:600}
+@media(max-width:860px){.heroe .in,.portada{grid-template-columns:minmax(0,1fr)}.heroe .in{gap:24px}.heroe .solo-grande{display:none}.aviso{font-size:12px}.top .nav{display:none}.tres{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:700px){.dos{grid-template-columns:minmax(0,1fr)}.cifras{grid-template-columns:repeat(2,minmax(0,1fr))}table{font-size:13px}th,td{padding:8px 10px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+<style>
+.campo{margin-bottom:14px}
+.form select,.form input,.login input{width:100%;min-height:48px;padding:12px 16px;border:1px solid var(--lav-200);border-radius:12px;font:16px "Plus Jakarta Sans",sans-serif;background:#fff;color:var(--ink-900)}
+.mini{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.mini .btn{min-height:40px;padding:0 16px;font-size:14px}
+#selector{height:280px;border-radius:12px;margin-top:10px;overflow:hidden;border:1px solid var(--lav-200)}
+.err{background:var(--rojo-f);color:var(--rojo);border-radius:12px;padding:12px 16px;margin:0 0 12px;font-size:15px}
+.hist{display:grid;gap:8px}
+.hist button{display:flex;justify-content:space-between;gap:12px;align-items:center;width:100%;padding:12px 16px;border:1px solid var(--lav-100);border-radius:12px;background:#fff;text-align:left;cursor:pointer;color:var(--ink-900)}
+.hist button:hover{background:var(--violet-50)}
+.hist small{color:var(--ink-500)}
+.login{max-width:440px;margin:0 auto}
+.form .btn.sec{color:var(--ink-900);border-color:var(--lav-200);background:#fff}
+.form .btn.sec:hover{background:var(--violet-50)}
+.top .nav{display:flex!important}
+#salir{min-height:36px;padding:0 14px;font-size:14px}
+.aviso-cdmx{background:var(--ambar-f);color:var(--ambar);border-radius:12px;padding:12px 16px;font-size:14px}
+</style>
+
+<header class="top g"><div class="in">
+  <button class="marca" id="ir-inicio" type="button"><span class="punto"></span>Sherlok <small>buscador privado · trias.lab</small></button>
+  <nav class="nav"><button class="btn sec" style="min-height:36px;color:#fff;border-color:var(--night-600)" id="salir" type="button" hidden>Cerrar sesión</button></nav>
+</div></header>
+
+<main id="vista-login" class="g sec2" hidden>
+  <form class="card login" id="form-login">
+    <span class="eti">Acceso privado</span>
+    <h2>Escribe tu clave</h2>
+    <p class="tenue">Solo se pide una vez en este dispositivo.</p>
+    <div id="err-login" class="err" hidden></div>
+    <div class="campo"><input id="clave" type="password" autocomplete="current-password" placeholder="Clave" required></div>
+    <button class="btn" type="submit" style="width:100%">Entrar</button>
+  </form>
+</main>
+
+<main id="vista-inicio" hidden>
+  <section class="osc heroe g"><div class="in">
+    <div>
+      <span class="eti">Tu buscador de ubicaciones</span>
+      <h1>Investiga la zona <em>antes de firmar la renta.</em></h1>
+      <p class="bajada solo-grande">Elige el giro y marca el punto. Sherlok consulta en vivo el directorio de negocios del INEGI, lo cruza con el Censo y te da el reporte completo.</p>
+      <p class="solo-grande" style="font-size:14px;color:var(--lav-400)">La población y el nivel socioeconómico están cargados para la Ciudad de México. En otras ciudades verás la competencia y el entorno.</p>
+    </div>
+    <form class="card form" id="form" novalidate>
+      <h3>Analiza una ubicación</h3>
+      <div class="campo">
+        <label for="giro">Giro</label>
+        <select id="giro">__GIROS__</select>
+      </div>
+      <div class="campo">
+        <label for="ubicacion">Ubicación</label>
+        <input id="ubicacion" placeholder="Enlace de Google Maps o coordenadas" autocomplete="off">
+        <div class="mini">
+          <button class="btn sec" type="button" id="abrir-mapa">Elegir en el mapa</button>
+          <button class="btn sec" type="button" id="mi-ubicacion">Usar mi ubicación</button>
+        </div>
+        <div id="selector" hidden></div>
+      </div>
+      <div id="err" class="err" hidden></div>
+      <button class="btn" id="investigar" type="submit" style="width:100%">Investigar zona</button>
+      <ol class="pasos" id="pasos" hidden></ol>
+    </form>
+  </div></section>
+  <section class="sec2 g" style="background:var(--violet-50)" id="bloque-hist" hidden><div class="in">
+    <span class="eti">Tus búsquedas</span>
+    <h2>Recientes en este dispositivo</h2>
+    <div class="hist" id="hist"></div>
+  </div></section>
+</main>
+
+<main id="vista-reporte" hidden class="g" style="padding-block:28px 56px">
+  <div class="in pila" id="reporte"></div>
+</main>
+
+<footer class="pie g"><div class="in"><span>Sherlok · trias.lab · uso privado</span><span>Fuentes: INEGI, DENUE y Censo de Población y Vivienda 2020</span></div></footer>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+{
+const VER = { avanzar: "Avanzar", negociar: "Negociar", buscar_otra_zona: "Buscar otra zona" };
+const REC = {
+  avanzar: "Los datos de la zona apoyan abrir aquí. Revisa renta y local antes de firmar.",
+  negociar: "La zona tiene señales mixtas. Puede funcionar si la renta y el local compensan los riesgos.",
+  buscar_otra_zona: "Los datos no favorecen este punto para este giro. Compara con otras ubicaciones antes de decidir.",
+};
+const esc = (t) => String(t ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const ent = (n) => Math.round(n).toLocaleString("es-MX");
+const $ = (id) => document.getElementById(id);
+const leer = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
+const guardar = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
+let clave = leer("sherlok_clave", ""), ro = null;
+
+function vista(nombre) {
+  for (const v of ["login", "inicio", "reporte"]) $("vista-" + v).hidden = v !== nombre;
+  $("salir").hidden = nombre === "login";
+  window.scrollTo(0, 0);
+}
+async function api(metodo, cuerpo) {
+  const r = await fetch("/api/reporte" + (metodo === "GET" ? "?ping=1" : ""), {
+    method: metodo,
+    headers: { "content-type": "application/json", "x-clave": clave },
+    ...(cuerpo ? { body: JSON.stringify(cuerpo) } : {}),
+  });
+  const d = await r.json().catch(() => ({}));
+  if (r.status === 401) { clave = ""; guardar("sherlok_clave", ""); vista("login"); throw new Error(d.error || "Clave incorrecta."); }
+  if (!r.ok) throw new Error(d.error || "Algo salió mal.");
+  return d;
+}
+
+$("form-login").addEventListener("submit", async (e) => {
+  e.preventDefault(); $("err-login").hidden = true;
+  clave = $("clave").value.trim();
+  try { await api("GET"); guardar("sherlok_clave", clave); inicio(); }
+  catch (err) { $("err-login").textContent = err.message; $("err-login").hidden = false; }
+});
+$("salir").addEventListener("click", () => { clave = ""; guardar("sherlok_clave", ""); vista("login"); });
+$("ir-inicio").addEventListener("click", () => { if (clave) inicio(); });
+
+// ---- mapa para elegir el punto ----
+let mapa = null, marca = null;
+function fijar(lat, lng) {
+  $("ubicacion").value = `${lat.toFixed(6)}, ${lng.toFixed(6)}`;
+  if (mapa) { if (marca) marca.setLatLng([lat, lng]); else marca = L.marker([lat, lng]).addTo(mapa); mapa.setView([lat, lng], Math.max(mapa.getZoom(), 16)); }
+}
+$("abrir-mapa").addEventListener("click", () => {
+  $("selector").hidden = false;
+  if (mapa || !window.L) return;
+  mapa = L.map("selector").setView([19.4326, -99.1332], 12);
+  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "&copy; OpenStreetMap" }).addTo(mapa);
+  mapa.on("click", (e) => fijar(e.latlng.lat, e.latlng.lng));
+  const m = $("ubicacion").value.match(/(-?\d+\.\d+)\s*,\s*(-?\d+\.\d+)/);
+  if (m) fijar(Number(m[1]), Number(m[2]));
+});
+$("mi-ubicacion").addEventListener("click", () => {
+  navigator.geolocation?.getCurrentPosition((p) => fijar(p.coords.latitude, p.coords.longitude),
+    () => { $("err").textContent = "No pudimos obtener tu ubicación. Elige el punto en el mapa."; $("err").hidden = false; },
+    { enableHighAccuracy: true, timeout: 10000 });
+});
+
+// ---- búsqueda ----
+const PASOS = ["Buscando negocios en el DENUE", "Cruzando con el Censo 2020", "Comparando con zonas de la ciudad", "Calculando el veredicto"];
+$("form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  $("err").hidden = true;
+  const ubic = $("ubicacion").value.trim();
+  if (!ubic) { $("err").textContent = "Marca el punto en el mapa, usa tu ubicación o pega un enlace de Google Maps."; $("err").hidden = false; return; }
+  await investigar($("giro").value, ubic);
+});
+async function investigar(giro, ubic) {
+  const btn = $("investigar"); btn.disabled = true; btn.textContent = "Investigando…";
+  const ol = $("pasos"); ol.hidden = false; ol.innerHTML = PASOS.map((p) => `<li>${p}</li>`).join("");
+  const timers = PASOS.map((_, i) => setTimeout(() => ol.children[i]?.classList.add("ok"), 700 * (i + 1)));
+  try {
+    const d = await api("POST", { giro, ubicacion: ubic });
+    const h = leer("sherlok_hist", []).filter((x) => !(x.giro === giro && x.ubic === ubic));
+    h.unshift({ giro, ubic, nombre: d.giro, zona: d.zona, total: d.total, veredicto: d.veredicto, fecha: new Date().toISOString() });
+    guardar("sherlok_hist", h.slice(0, 25));
+    mostrar(d);
+  } catch (err) {
+    if (clave) { $("err").textContent = err.message; $("err").hidden = false; }
+  } finally {
+    timers.forEach(clearTimeout); btn.disabled = false; btn.textContent = "Investigar zona"; ol.hidden = true;
+  }
+}
+function inicio() {
+  const h = leer("sherlok_hist", []);
+  $("bloque-hist").hidden = h.length === 0;
+  $("hist").innerHTML = h.map((x, i) => `<button type="button" data-i="${i}"><span><b>${esc(x.nombre)}</b> · ${esc(x.zona)}<br><small>${new Date(x.fecha).toLocaleDateString("es-MX")}</small></span><span class="chip ${esc(x.veredicto)}">${esc(VER[x.veredicto] || "")} ${ent(x.total)}</span></button>`).join("");
+  vista("inicio");
+}
+$("hist").addEventListener("click", (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  const x = leer("sherlok_hist", [])[Number(b.dataset.i)]; if (!x) return;
+  $("giro").value = x.giro; $("ubicacion").value = x.ubic; vista("inicio"); investigar(x.giro, x.ubic);
+});
+
+function gauge(t) {
+  const r = 52, c = 2 * Math.PI * r, l = (t / 100) * c;
+  return `<svg class="gauge" viewBox="0 0 120 120" role="img" aria-label="Puntaje ${t} de 100"><circle cx="60" cy="60" r="${r}" fill="none" stroke="#3a3166" stroke-width="12"/><circle cx="60" cy="60" r="${r}" fill="none" stroke="#c137a2" stroke-width="12" stroke-linecap="round" stroke-dasharray="${l.toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 60 60)"/><text x="60" y="66" text-anchor="middle" font-size="30" font-weight="800" fill="#fff">${t}</text><text x="60" y="84" text-anchor="middle" font-size="11" fill="#a39cc4">de 100</text></svg>`;
+}
+const lista = (a, vacio) => a.length ? `<ul class="l">${a.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : `<p class="tenue">${esc(vacio)}</p>`;
+
+function mostrar(d) {
+  const p = d.pob;
+  const cifras = [
+    [ent(d.en1), "competidores a 1 km"], [ent(d.en2), "competidores de 1 a 2 km"],
+    [p ? ent(p[0]) : "—", "habitantes a 1 km"], [p ? ent(p[1]) : "—", "viviendas habitadas a 1 km"],
+    [d.hpc != null ? ent(d.hpc) : "—", "habitantes por negocio del giro (contando el tuyo)"], [d.nse ? esc(d.nse[0]) : "—", "nivel socioeconómico"],
+  ];
+  const maps = `https://www.google.com/maps?q=${d.centro.lat},${d.centro.lng}`;
+  $("reporte").innerHTML = `
+    <section class="osc portada">
+      <div>
+        <span class="eti">Reporte de ubicación · ${new Date().toLocaleDateString("es-MX", { day: "numeric", month: "long", year: "numeric" })}</span>
+        <h1>${esc(d.giro)} en <em>${esc(d.zona)}</em></h1>
+        <div class="ver">${gauge(d.total)}<div style="flex:1;min-width:200px"><span class="chip ${esc(d.veredicto)}">${VER[d.veredicto]}</span><p style="margin:12px 0 0">${REC[d.veredicto]}</p></div></div>
+        <div class="acc"><button class="btn" type="button" id="otra">← Nueva búsqueda</button><a class="btn sec" href="${maps}" target="_blank" rel="noopener">Ver en Google Maps</a></div>
+      </div>
+      <div><div class="radar" id="radar"></div><p class="radar-pie" id="radar-pie">${ent(d.todos.length)} competidores a 2 km · toca un punto fucsia para ver el negocio</p></div>
+    </section>
+    ${d.fuera_de_cdmx ? `<p class="aviso-cdmx">Esta ubicación está fuera de la Ciudad de México: no hay datos de población cargados, así que el puntaje solo considera competencia y generadores de flujo.</p>` : ""}
+    <section class="card"><h2>Resumen</h2><p>${esc(d.resumen)}</p><div class="dos">
+      <div><h3>Señales a favor</h3>${lista(d.favor, "No encontramos señales claras a favor con estos datos.")}</div>
+      <div><h3>Riesgos</h3>${lista(d.riesgos, "No encontramos riesgos importantes. Aun así, visita la zona.")}</div></div></section>
+    <section class="card"><h2>Cifras clave</h2><div class="cifras">${cifras.map((c) => `<div class="cifra"><b>${c[0]}</b><span>${c[1]}</span></div>`).join("")}</div></section>
+    <section class="card"><h2>Cómo se calculó el puntaje</h2><div class="scroll"><table><thead><tr><th>Componente</th><th>Peso</th><th>Valor</th><th>Por qué</th></tr></thead><tbody>
+      ${d.comp.map((c) => `<tr><td>${esc(c[0])}</td><td class="nw">${c[1]}%</td><td><div class="barra"><i style="width:${c[2]}%"></i></div><small>${c[2]}/100</small></td><td>${esc(c[3])}</td></tr>`).join("")}
+    </tbody></table></div>${d.avisos.length ? `<h3 style="margin-top:16px">Avisos</h3>${lista(d.avisos, "")}` : ""}</section>
+    <section class="dos">
+      <div class="card"><h2>Competencia más cercana</h2>${d.cerca.length ? `<div class="scroll"><table><thead><tr><th>Negocio</th><th>Distancia</th><th>Personal</th></tr></thead><tbody>
+        ${d.cerca.slice(0, 15).map((c) => `<tr><td>${esc(c[0])}</td><td class="nw">${ent(c[1])} m</td><td class="nw">${esc(c[2])}</td></tr>`).join("")}
+      </tbody></table></div>` : `<p>No hay competencia directa registrada a 2 km.</p>`}</div>
+      <div class="card"><h2>Perfil del cliente</h2><p>${esc(d.perfil)}</p><h3>Generadores de flujo a 1 km</h3>
+        ${d.gen.length ? `<ul class="l">${d.gen.map((g) => `<li><b>${esc(g[0])}:</b> ${ent(g[1])} <span class="tenue">(${esc(g[2].join(", "))})</span></li>`).join("")}</ul>` : `<p class="tenue">Sin generadores registrados a 1 km.</p>`}</div>
+    </section>
+    <section class="dos">
+      <div class="card"><h2>Entorno comercial a 1 km</h2><p>${ent(d.entorno[0])} negocios registrados en el DENUE.</p>
+        <ul class="l">${d.entorno[1].map((c) => `<li>${esc(c[0])}: ${ent(c[1])}</li>`).join("")}</ul></div>
+      <div class="card"><h2>Otros giros con menos competencia</h2>
+        <ul class="l">${d.oport.map((o) => `<li>${esc(o[0])}: ${ent(o[1])} a 1 km${o[2] != null ? ` · ${ent(o[2])} habitantes por negocio` : ""}</li>`).join("")}</ul></div>
+    </section>
+    <section class="card"><h2>Siguientes pasos</h2>${lista(d.pasos, "")}</section>
+    <section class="card" style="background:var(--violet-50);border-color:transparent"><h3>Fuentes</h3><p class="tenue" style="margin:0">INEGI: DENUE consultado en vivo y Censo de Población y Vivienda 2020 por AGEB. Índice socioeconómico propio de Sherlok. Sherlok no pronostica ventas: la decisión es tuya.</p></section>`;
+  vista("reporte");
+  $("otra").addEventListener("click", inicio);
+  dibujarRadar(d);
+}
+
+function dibujarRadar(d) {
+  const caja = $("radar"); if (ro) ro.disconnect();
+  const draw = () => {
+    const W = caja.clientWidth, H = caja.clientHeight, R = Math.min(W, H) / 2 - 22, cx = W / 2, cy = H / 2, k = R / 2000;
+    let s = `<circle cx="${cx}" cy="${cy}" r="${R}" fill="#221a4a" stroke="#4a4180" stroke-dasharray="4 6"/>`;
+    s += `<circle cx="${cx}" cy="${cy}" r="${R / 2}" fill="rgba(105,78,214,.25)" stroke="#694ed6" stroke-width="2"/>`;
+    s += `<line x1="${cx - R}" y1="${cy}" x2="${cx + R}" y2="${cy}" stroke="#3a3166"/><line x1="${cx}" y1="${cy - R}" x2="${cx}" y2="${cy + R}" stroke="#3a3166"/>`;
+    s += `<text x="${cx + R / 2 + 6}" y="${cy - 6}" fill="#c9c3e3" font-size="13">1 km</text><text x="${cx + R - 30}" y="${cy - 6}" fill="#a39cc4" font-size="13">2 km</text>`;
+    const rp = d.todos.length > 300 ? 2.4 : 3.6;
+    s += `<g fill="#e9a6da" opacity=".8">${d.todos.map((c) => `<circle cx="${(cx + c[0] * k).toFixed(1)}" cy="${(cy - c[1] * k).toFixed(1)}" r="${rp}"/>`).join("")}</g>`;
+    s += d.cerca.map((c, i) => `<circle data-i="${i}" cx="${(cx + c[3] * k).toFixed(1)}" cy="${(cy - c[4] * k).toFixed(1)}" r="5.5" fill="#c137a2" stroke="#fff" stroke-width="1.2" style="cursor:pointer"><title>${esc(c[0])} · ${ent(c[1])} m</title></circle>`).join("");
+    s += `<g pointer-events="none"><circle cx="${cx - 4}" cy="${cy}" r="8" fill="#c137a2"/><circle cx="${cx + 4}" cy="${cy}" r="8" fill="#694ed6" opacity=".9"/></g>`;
+    caja.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Radar de competidores a 1 y 2 km">${s}</svg>`;
+  };
+  ro = new ResizeObserver(draw); ro.observe(caja);
+  caja.onclick = (e) => {
+    const i = e.target.dataset?.i; if (i == null) return;
+    const c = d.cerca[Number(i)]; $("radar-pie").textContent = `${c[0]} · ${ent(c[1])} m · ${c[2]} personas`;
+  };
+}
+
+if (clave) inicio(); else vista("login");
+}
+</script>

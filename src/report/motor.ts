@@ -83,10 +83,14 @@ export async function generarReporte(s: SolicitudReporte, d: DependenciasMotor, 
 export async function calcularHechos(s: SolicitudReporte, d: DependenciasMotor): Promise<Hechos> {
   const { giro, ubicacion } = s;
 
-  // Una sola consulta al DENUE: todos los negocios a 2 km. Así la competencia a 1 km y la del
-  // anillo de 1 a 2 km salen de la misma fuente y la comparación entre ambas no tiene sesgo.
-  const [todos2km, censo1km, isocrona] = await Promise.all([
-    d.directorio.buscar(ubicacion, RADIO_AMPLIO_M, "todos").catch(() => {
+  // Dos consultas al DENUE en paralelo: todos los negocios a 1 km (entorno, generadores,
+  // oportunidades) y la competencia a 2 km buscada por la palabra de su clase. Esa búsqueda trae
+  // exactamente la misma competencia que filtrar "todos" a 2 km, pero en ~1 s en vez de hasta 20 s.
+  const [todos1km, delGiro2km, censo1km, isocrona] = await Promise.all([
+    d.directorio.buscar(ubicacion, RADIO_CERCANO_M, "todos").catch(() => {
+      throw new ErrorDirectorio("DENUE no disponible");
+    }),
+    d.directorio.buscar(ubicacion, RADIO_AMPLIO_M, giro.busquedaDenue).catch(() => {
       throw new ErrorDirectorio("DENUE no disponible");
     }),
     d.censo.resumen(ubicacion, RADIO_CERCANO_M).catch((e: unknown) => {
@@ -101,13 +105,13 @@ export async function calcularHechos(s: SolicitudReporte, d: DependenciasMotor):
 
   // Cero negocios a 2 km donde el Censo dice que vive gente no es creíble: el DENUE a veces
   // responde vacío por error. Mejor fallar que dar un veredicto con "0 competidores".
-  if (todos2km.length === 0 && (censo1km?.poblacion ?? 0) >= POBLACION_MINIMA_PARA_EXIGIR_NEGOCIOS) {
+  if (todos1km.length === 0 && (censo1km?.poblacion ?? 0) >= POBLACION_MINIMA_PARA_EXIGIR_NEGOCIOS) {
     throw new ErrorDirectorio("DENUE respondió vacío en zona poblada");
   }
 
   // Competencia: sin duplicados, filtrada por clase SCIAN.
   const competidores = new Map<string, Negocio & { distanciaM: number }>();
-  for (const n of todos2km) {
+  for (const n of [...todos1km, ...delGiro2km]) {
     if (!esCompetencia(giro, n.clase)) continue;
     const distanciaM = Math.round(distanciaMetros(ubicacion, n.ubicacion));
     if (distanciaM > RADIO_AMPLIO_M) continue;
@@ -121,7 +125,7 @@ export async function calcularHechos(s: SolicitudReporte, d: DependenciasMotor):
   const sat = saturacionRelativa(densidad1km, densidadAnillo);
 
   // Entorno a 1 km
-  const dentro1km = todos2km.filter((n) => Math.round(distanciaMetros(ubicacion, n.ubicacion)) <= RADIO_CERCANO_M); // mismo redondeo que la competencia
+  const dentro1km = todos1km.filter((n) => Math.round(distanciaMetros(ubicacion, n.ubicacion)) <= RADIO_CERCANO_M); // mismo redondeo que la competencia
   const porClase = new Map<string, number>();
   for (const n of dentro1km) porClase.set(n.clase, (porClase.get(n.clase) ?? 0) + 1);
   const principalesClases = [...porClase.entries()]
@@ -202,7 +206,7 @@ export async function calcularHechos(s: SolicitudReporte, d: DependenciasMotor):
   return {
     giro: { id: giro.id, nombre: giro.nombre, perfilCliente: giro.perfilCliente },
     ubicacion,
-    direccion: s.direccion ?? nombreDeZona(ubicacion, todos2km) ?? `${ubicacion.lat.toFixed(5)}, ${ubicacion.lng.toFixed(5)}`,
+    direccion: s.direccion ?? nombreDeZona(ubicacion, todos1km) ?? `${ubicacion.lat.toFixed(5)}, ${ubicacion.lng.toFixed(5)}`,
     radiosM: [RADIO_CERCANO_M, RADIO_AMPLIO_M],
     competencia: {
       en1km,

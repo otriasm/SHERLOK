@@ -14,7 +14,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "censo:cargar": "tsx scripts/cargar-censo.ts",
-    "calibrar": "tsx scripts/calibrar.ts"
+    "calibrar": "tsx scripts/calibrar.ts",
+    "privado:construir": "tsx privado/construir.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.1.0",
