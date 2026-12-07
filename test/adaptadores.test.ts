@@ -281,3 +281,31 @@ describe("búsqueda de lugares por nombre (Nominatim)", () => {
     expect(fetchFalso).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("búsqueda de negocios por nombre (DENUE)", () => {
+  const registro = {
+    Id: "6280961", Nombre: "BOICOT CAFE", Razon_social: "", Clase_actividad: "Cafeterías, fuentes de sodas, neverías, refresquerías y similares",
+    Estrato: "11 a 30 personas", Tipo_vialidad: "CALLE", Calle: "COLIMA", Num_Exterior: "159", Num_Interior: "", Colonia: "ROMA NORTE", CP: "06700",
+    Ubicacion: "CUAUHTÉMOC                , Cuauhtémoc, CIUDAD DE MÉXICO", Telefono: "", Sitio_internet: "", Latitud: "19.4187", Longitud: "-99.1610",
+  };
+
+  it("lee los datos públicos del negocio", async () => {
+    const { parsearNegociosEncontrados } = await import("../src/adapters/denue.js");
+    expect(parsearNegociosEncontrados([{ ...registro, Colonia: "POLANCO III SECCION" }])[0]?.colonia).toBe("Polanco III Seccion");
+    expect(parsearNegociosEncontrados([registro, { ...registro, Latitud: "" }])).toEqual([
+      {
+        id: "6280961", nombre: "BOICOT CAFE", razonSocial: "", clase: registro.Clase_actividad, estrato: "11 a 30 personas",
+        direccion: "Calle Colima 159", colonia: "Roma Norte", municipio: "Cuauhtémoc", estado: "Ciudad de México", cp: "06700",
+        telefono: "", sitio: "", ubicacion: { lat: 19.4187, lng: -99.161 },
+      },
+    ]);
+  });
+
+  it("consulta el método Nombre con la entidad, y trata «No hay resultados» como lista vacía", async () => {
+    const { buscarNegociosPorNombre } = await import("../src/adapters/denue.js");
+    const fetchFalso = vi.fn(async (_u: string | URL | Request) => new Response("No hay resultados."));
+    expect(await buscarNegociosPorNombre("boicot café", { token: "t", entidad: "09", fetch: fetchFalso as unknown as typeof fetch })).toEqual([]);
+    expect(String(fetchFalso.mock.calls[0]?.[0])).toBe("https://www.inegi.org.mx/app/api/denue/v1/consulta/Nombre/boicot%20caf%C3%A9/09/1/40/t");
+    expect(await buscarNegociosPorNombre("ab", { token: "t", fetch: fetchFalso as unknown as typeof fetch })).toEqual([]);
+  });
+});

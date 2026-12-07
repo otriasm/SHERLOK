@@ -34,6 +34,8 @@ export interface SolicitudReporte {
   ubicacion: LatLng;
   /** null si no hay geocodificador: se usa la colonia más común entre los negocios cercanos. */
   direccion: string | null;
+  /** Id del DENUE del propio negocio (cuando se busca por nombre): no se cuenta como competencia. */
+  excluirId?: string;
 }
 
 /** "Col. Roma Norte (zona aproximada)" a partir de los 25 negocios más cercanos del DENUE. */
@@ -112,7 +114,7 @@ export async function calcularHechos(s: SolicitudReporte, d: DependenciasMotor):
   // Competencia: sin duplicados, filtrada por clase SCIAN.
   const competidores = new Map<string, Negocio & { distanciaM: number }>();
   for (const n of [...todos1km, ...delGiro2km]) {
-    if (!esCompetencia(giro, n.clase)) continue;
+    if (!esCompetencia(giro, n.clase) || n.id === s.excluirId) continue;
     const distanciaM = Math.round(distanciaMetros(ubicacion, n.ubicacion));
     if (distanciaM > RADIO_AMPLIO_M) continue;
     competidores.set(n.id, { ...n, distanciaM });

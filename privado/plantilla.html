@@ -127,6 +127,10 @@ tr:last-child td{border-bottom:0}
 .sug .vacio{padding:10px 14px;color:var(--ink-500);font-size:14px}
 .ejemplos{margin:8px 0 0;font-size:13px;color:var(--ink-500);line-height:2}
 .ejemplos button{border:1px solid var(--lav-200);background:var(--violet-50);color:var(--violet-700);border-radius:999px;padding:3px 10px;font:600 13px "Plus Jakarta Sans",sans-serif;cursor:pointer;margin-right:4px}
+.sug .titulo-sug{padding:8px 14px 4px;font-size:12px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:var(--fuchsia-700);background:var(--violet-50)}
+.ficha{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 24px;margin:0}
+.ficha dt{font-size:13px;color:var(--ink-500)}.ficha dd{margin:0 0 10px;color:var(--ink-900);font-weight:600}
+@media(max-width:600px){.ficha{grid-template-columns:minmax(0,1fr)}}
 .elegido{margin:8px 0 0;font-size:13px;color:var(--verde);font-weight:600}
 .aviso-cdmx{background:var(--ambar-f);color:var(--ambar);border-radius:12px;padding:12px 16px;font-size:14px}
 </style>
@@ -158,8 +162,15 @@ tr:last-child td{border-bottom:0}
     <form class="card form" id="form" novalidate>
       <h3>Analiza una ubicación</h3>
       <div class="campo">
-        <label for="giro">Giro</label>
-        <select id="giro">__GIROS__</select>
+        <label for="giro">Giro o nombre de tu negocio</label>
+        <input id="giro" placeholder="Ej.: cafetería, o el nombre de tu negocio" autocomplete="off" aria-controls="sug-giro" aria-describedby="ejemplos-giro">
+        <div id="sug-giro" class="sug" role="listbox" hidden></div>
+        <p id="nota-negocio" class="elegido" hidden></p>
+        <p class="ejemplos" id="ejemplos-giro">Prueba con:
+          <button type="button" data-q="Cafetería">Cafetería</button>
+          <button type="button" data-q="Boicot Café">Boicot Café</button>
+          <button type="button" data-q="Farmacias Similares">Farmacias Similares</button>
+        </p>
       </div>
       <div class="campo">
         <label for="ubicacion">¿Dónde?</label>
@@ -237,6 +248,68 @@ $("form-login").addEventListener("submit", async (e) => {
 $("salir").addEventListener("click", () => { clave = ""; guardar("sherlok_clave", ""); vista("login"); });
 $("ir-inicio").addEventListener("click", () => { if (clave) inicio(); });
 
+// ---- giro o nombre de negocio ----
+const GIROS = __GIROS_JSON__;
+const norm = (t) => String(t).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+let modo = null, negociosSug = [], relojG = null, consultaG = "";
+function girosQueCoinciden(q) {
+  const n = norm(q);
+  return GIROS.filter((g) => [g.nombre, g.id, ...g.sinonimos].some((x) => norm(x).includes(n) || n.includes(norm(x)))).slice(0, 4);
+}
+function pintarSugGiro(q, cargando) {
+  const caja = $("sug-giro");
+  const giros = girosQueCoinciden(q);
+  let html = "";
+  if (giros.length) html += `<div class="titulo-sug">Giros</div>` + giros.map((g) => `<button type="button" data-giro="${esc(g.id)}"><b>${esc(g.nombre)}</b></button>`).join("");
+  html += `<div class="titulo-sug">Negocios con ese nombre (INEGI)</div>`;
+  if (cargando) html += `<div class="vacio">Buscando “${esc(q)}” en el directorio del INEGI…</div>`;
+  else if (negociosSug.length) html += negociosSug.map((x, i) => `<button type="button" data-neg="${i}"><b>${esc(x.nombre)}</b><small>${esc(x.clase.split(",")[0])} · ${esc([x.colonia, x.municipio].filter(Boolean).join(", "))}${x.distanciaM != null ? ` · a ${ent(x.distanciaM)} m` : ""}</small></button>`).join("");
+  else html += `<div class="vacio">No encontramos negocios con ese nombre.</div>`;
+  caja.innerHTML = html; caja.hidden = false;
+}
+$("giro").addEventListener("input", () => {
+  modo = null; $("nota-negocio").hidden = true; clearTimeout(relojG);
+  const q = $("giro").value.trim();
+  if (q.length < 3) { $("sug-giro").hidden = true; return; }
+  negociosSug = []; pintarSugGiro(q, true);
+  relojG = setTimeout(() => buscarNegocios(q), 500);
+});
+async function buscarNegocios(q) {
+  consultaG = q;
+  const pt = elegido ? `&lat=${elegido.lat}&lng=${elegido.lng}${elegido.estado ? `&estado=${encodeURIComponent(elegido.estado)}` : ""}` : "";
+  try {
+    const r = await fetch(`/api/negocios?q=${encodeURIComponent(q)}${pt}`, { headers: { "x-clave": clave } });
+    const d = await r.json();
+    if (q !== consultaG) return;
+    negociosSug = d.negocios ?? [];
+  } catch { negociosSug = []; }
+  if (q === consultaG && $("giro").value.trim() === q) pintarSugGiro(q, false);
+}
+function elegirGiro(id) {
+  const g = GIROS.find((x) => x.id === id); if (!g) return;
+  modo = { tipo: "giro", id: g.id }; $("giro").value = g.nombre; $("sug-giro").hidden = true; $("nota-negocio").hidden = true;
+}
+function elegirNegocio(x) {
+  modo = { tipo: "negocio", negocio: { ...x, marca: consultaG || x.nombre } };
+  $("giro").value = x.nombre; $("sug-giro").hidden = true;
+  const nota = $("nota-negocio");
+  nota.textContent = `Elegiste la sucursal de ${[x.colonia, x.municipio].filter(Boolean).join(", ")}. Analizaremos su zona; si quieres evaluar otra ubicación para tu negocio, cámbiala abajo.`;
+  nota.hidden = false;
+  const etiqueta = x.colonia ? `Col. ${x.colonia}` : x.municipio || x.nombre;
+  elegido = { lat: x.ubicacion.lat, lng: x.ubicacion.lng, etiqueta, estado: x.estado };
+  $("ubicacion").value = etiqueta; $("sugerencias").hidden = true;
+  mover(elegido.lat, elegido.lng);
+}
+$("sug-giro").addEventListener("click", (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  if (b.dataset.giro) elegirGiro(b.dataset.giro);
+  else if (b.dataset.neg != null) elegirNegocio(negociosSug[Number(b.dataset.neg)]);
+});
+$("ejemplos-giro").addEventListener("click", (e) => {
+  const b = e.target.closest("button[data-q]"); if (!b) return;
+  $("giro").value = b.dataset.q; $("giro").dispatchEvent(new Event("input"));
+});
+
 // ---- mapa para elegir el punto ----
 let mapa = null, marca = null, elegido = null;
 function mover(lat, lng) {
@@ -275,7 +348,7 @@ async function buscarLugares(q) {
 }
 function elegir(l) {
   const corta = l.detalle ? `${l.nombre}, ${l.detalle.split(", ")[0]}` : l.nombre;
-  elegido = { lat: l.ubicacion.lat, lng: l.ubicacion.lng, etiqueta: corta };
+  elegido = { lat: l.ubicacion.lat, lng: l.ubicacion.lng, etiqueta: corta, estado: l.detalle.split(", ").pop() };
   $("ubicacion").value = corta;
   $("sugerencias").hidden = true;
   mover(elegido.lat, elegido.lng);
@@ -309,17 +382,28 @@ $("form").addEventListener("submit", async (e) => {
   e.preventDefault();
   $("err").hidden = true;
   const ubic = $("ubicacion").value.trim();
+  const textoGiro = $("giro").value.trim();
+  if (!modo && textoGiro) {
+    const exacto = GIROS.find((g) => norm(g.nombre) === norm(textoGiro) || g.sinonimos.some((x) => norm(x) === norm(textoGiro)));
+    if (exacto) modo = { tipo: "giro", id: exacto.id };
+  }
+  if (!modo && !textoGiro) { $("err").textContent = "Escribe un giro (por ejemplo, cafetería) o el nombre de tu negocio."; $("err").hidden = false; return; }
   if (!ubic) { $("err").textContent = "Escribe el nombre de un lugar, marca el punto en el mapa o usa tu ubicación."; $("err").hidden = false; return; }
-  await investigar($("giro").value, ubic, elegido);
+  await investigar(modo ?? { tipo: "giro", id: textoGiro }, ubic, elegido);
 });
-async function investigar(giro, ubic, punto) {
+async function investigar(m, ubic, punto) {
   const btn = $("investigar"); btn.disabled = true; btn.textContent = "Investigando…";
   const ol = $("pasos"); ol.hidden = false; ol.innerHTML = PASOS.map((p) => `<li>${p}</li>`).join("");
   const timers = PASOS.map((_, i) => setTimeout(() => ol.children[i]?.classList.add("ok"), 700 * (i + 1)));
   try {
-    const d = await api("POST", punto ? { giro, lat: punto.lat, lng: punto.lng, etiqueta: punto.etiqueta } : { giro, ubicacion: ubic });
-    const h = leer("sherlok_hist", []).filter((x) => !(x.giro === giro && x.ubic === ubic));
-    h.unshift({ giro, ubic, punto: punto ?? null, nombre: d.giro, zona: d.zona, total: d.total, veredicto: d.veredicto, fecha: new Date().toISOString() });
+    const quien = m.tipo === "negocio"
+      ? { negocio: { id: m.negocio.id, clase: m.negocio.clase, nombre: m.negocio.nombre, marca: m.negocio.marca } }
+      : { giro: m.id };
+    const d = await api("POST", punto ? { ...quien, lat: punto.lat, lng: punto.lng, etiqueta: punto.etiqueta } : { ...quien, ubicacion: ubic });
+    if (m.tipo === "negocio") d.ficha = m.negocio;
+    const clave_h = JSON.stringify([m.tipo === "negocio" ? m.negocio.id : m.id, ubic]);
+    const h = leer("sherlok_hist", []).filter((x) => x.clave !== clave_h);
+    h.unshift({ clave: clave_h, modo: m, ubic, punto: punto ?? null, nombre: m.tipo === "negocio" ? m.negocio.nombre : d.giro, zona: d.zona, total: d.total, veredicto: d.veredicto, fecha: new Date().toISOString() });
     guardar("sherlok_hist", h.slice(0, 25));
     mostrar(d);
   } catch (err) {
@@ -337,7 +421,8 @@ function inicio() {
 $("hist").addEventListener("click", (e) => {
   const b = e.target.closest("button"); if (!b) return;
   const x = leer("sherlok_hist", [])[Number(b.dataset.i)]; if (!x) return;
-  $("giro").value = x.giro; $("ubicacion").value = x.ubic; elegido = x.punto ?? null; vista("inicio"); investigar(x.giro, x.ubic, x.punto ?? null);
+  const m = x.modo ?? { tipo: "giro", id: x.giro };
+  modo = m; $("giro").value = x.nombre; $("ubicacion").value = x.ubic; elegido = x.punto ?? null; vista("inicio"); investigar(m, x.ubic, x.punto ?? null);
 });
 
 function gauge(t) {
@@ -358,12 +443,25 @@ function mostrar(d) {
     <section class="osc portada">
       <div>
         <span class="eti">Reporte de ubicación · ${new Date().toLocaleDateString("es-MX", { day: "numeric", month: "long", year: "numeric" })}</span>
-        <h1>${esc(d.giro)} en <em>${esc(d.zona)}</em></h1>
+        <h1>${d.ficha ? esc(d.ficha.nombre) : esc(d.giro)} en <em>${esc(d.zona)}</em></h1>
         <div class="ver">${gauge(d.total)}<div style="flex:1;min-width:200px"><span class="chip ${esc(d.veredicto)}">${VER[d.veredicto]}</span><p style="margin:12px 0 0">${REC[d.veredicto]}</p></div></div>
         <div class="acc"><button class="btn" type="button" id="otra">← Nueva búsqueda</button><a class="btn sec" href="${maps}" target="_blank" rel="noopener">Ver en Google Maps</a></div>
       </div>
       <div><div class="radar" id="radar"></div><p class="radar-pie" id="radar-pie">${ent(d.todos.length)} competidores a 2 km · toca un punto fucsia para ver el negocio</p></div>
     </section>
+    ${d.ficha ? `<section class="card"><span class="eti">Tu negocio en el directorio del INEGI</span><h2>${esc(d.ficha.nombre)}</h2>
+      <dl class="ficha">
+        <div><dt>Actividad</dt><dd>${esc(d.ficha.clase)}</dd></div>
+        <div><dt>Tamaño</dt><dd>${esc(d.ficha.estrato || "Sin dato")}</dd></div>
+        <div><dt>Dirección</dt><dd>${esc([d.ficha.direccion, d.ficha.colonia, d.ficha.cp && "C.P. " + d.ficha.cp].filter(Boolean).join(", ") || "Sin dato")}</dd></div>
+        <div><dt>Municipio</dt><dd>${esc([d.ficha.municipio, d.ficha.estado].filter(Boolean).join(", "))}</dd></div>
+        ${d.ficha.razonSocial ? `<div><dt>Razón social</dt><dd>${esc(d.ficha.razonSocial)}</dd></div>` : ""}
+        ${d.ficha.telefono ? `<div><dt>Teléfono</dt><dd>${esc(d.ficha.telefono)}</dd></div>` : ""}
+        ${d.ficha.sitio ? `<div><dt>Sitio web</dt><dd>${esc(d.ficha.sitio)}</dd></div>` : ""}
+        ${d.negocio && d.negocio.mismaMarca2km != null ? `<div><dt>De la misma marca a 2 km</dt><dd>${ent(d.negocio.mismaMarca2km)} ${d.negocio.mismaMarca2km === 1 ? "sucursal" : "sucursales"}</dd></div>` : ""}
+      </dl>
+      <p class="tenue" style="font-size:13px;margin:0">El análisis cuenta como competencia a los negocios con la misma actividad, sin contar a este.</p></section>` : ""}
+    ${!d.calibrado ? `<p class="aviso-cdmx">Esta actividad no está entre los 16 giros calibrados: el puntaje usa escalas generales. Toma el veredicto como orientación y fíjate sobre todo en la competencia y el entorno.</p>` : ""}
     ${d.fuera_de_cdmx ? `<p class="aviso-cdmx">Esta ubicación está fuera de la Ciudad de México: no hay datos de población cargados, así que el puntaje solo considera competencia y generadores de flujo.</p>` : ""}
     <section class="card"><h2>Resumen</h2><p>${esc(d.resumen)}</p><div class="dos">
       <div><h3>Señales a favor</h3>${lista(d.favor, "No encontramos señales claras a favor con estos datos.")}</div>

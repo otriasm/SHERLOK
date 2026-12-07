@@ -297,3 +297,36 @@ export function tipoGenerador(claseActividad: string): TipoGenerador | null {
   }
   return null;
 }
+
+/** Palabras de las clases SCIAN que no sirven para buscar (aparecen en cientos de clases). */
+const PALABRAS_GENERICAS = new Set([
+  "comercio", "servicios", "servicio", "menor", "mayor", "sector", "privado", "publico", "excepto",
+  "similares", "otros", "otras", "productos", "articulos", "preparacion", "fabricacion", "elaboracion",
+  "alimentos", "restaurantes",
+]);
+
+/**
+ * El giro para una clase de actividad del DENUE. Si la clase es de uno de los 16 giros del catálogo,
+ * devuelve ese giro (con su calibración); si no, arma uno a partir de la clase.
+ * La búsqueda usa la palabra más larga y específica del nombre de la clase: el método Buscar del
+ * DENUE busca también en la clase, así que trae a todos los negocios de esa clase.
+ */
+export function giroParaClase(clase: string): Giro {
+  const existente = GIROS.find((g) => esCompetencia(g, clase));
+  if (existente) return existente;
+  const normal = normalizar(clase);
+  const palabras = normal.split(" ").filter((w) => w.length >= 5 && !PALABRAS_GENERICAS.has(w));
+  const palabra = [...palabras].sort((a, b) => b.length - a.length)[0] ?? normal.split(" ")[0] ?? "todos";
+  const corto = clase.split(",")[0]!.trim();
+  return {
+    id: `clase-${normal.replace(/ /g, "-").slice(0, 60)}`,
+    nombre: corto.length > 70 ? `${corto.slice(0, 67)}…` : corto,
+    sinonimos: [],
+    scian: "",
+    claseDenue: [normal],
+    busquedaDenue: palabra,
+    generadores: ["oficinas", "educacion", "salud", "comercio", "transporte"],
+    nseObjetivo: [0, 100],
+    perfilCliente: "Sherlok no tiene un perfil de cliente específico para esta actividad: revisa la competencia y el entorno.",
+  };
+}

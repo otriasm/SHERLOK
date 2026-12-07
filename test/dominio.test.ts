@@ -271,3 +271,38 @@ describe("comparación con la ciudad en lenguaje natural", () => {
     expect(comparacionCiudad(72, "CDMX", "más que", "a", "b")).toBe(": más que el 72% de las zonas de CDMX");
   });
 });
+
+describe("giro a partir de una clase del DENUE", () => {
+  it("usa el giro del catálogo si existe y si no arma uno buscable", async () => {
+    const { giroParaClase, esCompetencia } = await import("../src/domain/giros.js");
+    expect(giroParaClase("Cafeterías, fuentes de sodas, neverías, refresquerías y similares").id).toBe("cafeteria");
+    const ropa = giroParaClase("Comercio al por menor de ropa, excepto de bebé y lencería");
+    expect(ropa.id).toMatch(/^clase-/);
+    expect(ropa.nombre).toBe("Comercio al por menor de ropa");
+    expect(ropa.busquedaDenue).toBe("lenceria");
+    expect(esCompetencia(ropa, "Comercio al por menor de ropa, excepto de bebé y lencería")).toBe(true);
+    expect(esCompetencia(ropa, "Comercio al por menor de ropa de bebé")).toBe(false);
+  });
+});
+
+describe("entidades y marcas", () => {
+  it("reconoce el estado con los nombres que usan OpenStreetMap y el INEGI", async () => {
+    const { claveEntidad } = await import("../src/domain/entidades.js");
+    expect(claveEntidad("Ciudad de México")).toBe("09");
+    expect(claveEntidad("Estado de México")).toBe("15");
+    expect(claveEntidad("Veracruz de Ignacio de la Llave")).toBe("30");
+    expect(claveEntidad("Baja California Sur")).toBe("03");
+    expect(claveEntidad("Baja California")).toBe("02");
+    expect(claveEntidad("Nuevo León")).toBe("19");
+    expect(claveEntidad("Atlántida")).toBeNull();
+  });
+
+  it("cuenta como misma marca solo si están todas las palabras, en singular o plural", async () => {
+    const { esDeLaMarca } = await import("../src/domain/entidades.js");
+    expect(esDeLaMarca("FARMACIA SIMILARES", "Farmacias Similares")).toBe(true);
+    expect(esDeLaMarca("FARMACIAS SIMILARES GI", "farmacias similares")).toBe(true);
+    expect(esDeLaMarca("CONSULTORIO DE FARMACIAS SIMILARES", "Farmacias Similares")).toBe(true);
+    expect(esDeLaMarca("FARMACIA SAN PABLO", "Farmacias Similares")).toBe(false);
+    expect(esDeLaMarca("CONSULTORIO MEDICO", "Consultorio de Farmacias Similares")).toBe(false);
+  });
+});

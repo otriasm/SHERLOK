@@ -5,6 +5,8 @@
 // POST /api/reporte   { giro, ubicacion } o { giro, lat, lng }   →  reporte completo
 // GET  /api/reporte?ping=1                                       →  valida la clave
 // GET  /api/lugares?q=parque mexico                               →  lugares que coinciden (OpenStreetMap)
+// GET  /api/negocios?q=boicot cafe[&lat=..&lng=..]                →  negocios del DENUE con ese nombre
+// POST /api/reporte   { negocio: { id, clase, nombre }, lat, lng } →  reporte desde un negocio elegido
 // Encabezado obligatorio: x-clave (igual a la variable de entorno CLAVE_SHERLOK).
 // Variables de entorno en Netlify: DENUE_TOKEN y CLAVE_SHERLOK (secretas).
 
@@ -12,12 +14,13 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import agebs from "../../data/censo-09.json";
 import calibracion from "../../src/data/calibracion-cdmx.json";
 import { CensoEnMemoria, type AgebCenso } from "../../src/adapters/censo-json.js";
-import { DenueDirectorio } from "../../src/adapters/denue.js";
+import { buscarNegociosPorNombre, DenueDirectorio } from "../../src/adapters/denue.js";
 import { NominatimGeocodificador } from "../../src/adapters/nominatim.js";
 import { SinIsocronas } from "../../src/adapters/openrouteservice.js";
 import type { Calibracion } from "../../src/domain/calibracion.js";
 import { distanciaMetros, type LatLng } from "../../src/domain/geo.js";
-import { esCompetencia, reconocerGiro } from "../../src/domain/giros.js";
+import { esCompetencia, giroParaClase, reconocerGiro } from "../../src/domain/giros.js";
+import { claveEntidad, esDeLaMarca } from "../../src/domain/entidades.js";
 import type { Negocio } from "../../src/domain/tipos.js";
 import type { Directorio } from "../../src/ports.js";
 import { calcularHechos, ErrorDirectorio } from "../../src/report/motor.js";
@@ -66,20 +69,66 @@ export default async (req: Request): Promise<Response> => {
       return json({ error: "No pudimos buscar lugares en este momento." }, 503);
     }
   }
+  if (url.pathname.startsWith("/api/negocios")) {
+    const token = env("DENUE_TOKEN");
+    if (!token) return json({ error: "Falta configurar el token del INEGI." }, 503);
+    try {
+      // El DENUE devuelve por orden de estado (Aguascalientes primero): se busca en el estado del lugar
+      // elegido o, si no hay, en la Ciudad de México y el Estado de México, y luego en todo el país.
+      const q = url.searchParams.get("q") ?? "";
+      const clave = claveEntidad(url.searchParams.get("estado"));
+      const entidades = clave ? [clave] : ["09", "15", "00"];
+      const listas = await Promise.all(entidades.map((entidad) => buscarNegociosPorNombre(q, { token, entidad, maximo: 60 }).catch(() => [])));
+      const vistos = new Set<string>();
+      const encontrados = listas.flat().filter((n) => !vistos.has(n.id) && Boolean(vistos.add(n.id)));
+      const lat = Number(url.searchParams.get("lat"));
+      const lng = Number(url.searchParams.get("lng"));
+      const cerca = Number.isFinite(lat) && Number.isFinite(lng) && url.searchParams.has("lat");
+      const conDistancia = encontrados.map((n) => ({
+        ...n,
+        distanciaM: cerca ? Math.round(distanciaMetros({ lat, lng }, n.ubicacion)) : null,
+      }));
+      // Con ubicación: los más cercanos primero. Sin ella: primero la Ciudad de México.
+      conDistancia.sort((a, b) =>
+        cerca ? a.distanciaM! - b.distanciaM! : 0, // sin ubicación se respeta el orden: CDMX, Edomex, resto
+      );
+      return json({ negocios: conDistancia.slice(0, 10) });
+    } catch {
+      return json({ error: "El INEGI no respondió. Intenta de nuevo en un momento." }, 503);
+    }
+  }
   if (req.method === "GET") return json({ ok: true });
   if (req.method !== "POST") return json({ error: "Método no permitido." }, 405);
 
   const token = env("DENUE_TOKEN");
   if (!token) return json({ error: "Falta configurar el token del INEGI en Netlify (DENUE_TOKEN)." }, 503);
 
-  let entrada: { giro?: string; ubicacion?: string; lat?: number; lng?: number; etiqueta?: string };
+  let entrada: {
+    giro?: string;
+    ubicacion?: string;
+    lat?: number;
+    lng?: number;
+    etiqueta?: string;
+    negocio?: { id?: string; clase?: string; nombre?: string; marca?: string };
+  };
   try {
     entrada = await req.json();
   } catch {
     return json({ error: "Solicitud inválida." }, 400);
   }
-  const giro = reconocerGiro(String(entrada.giro ?? ""));
-  if (!giro) return json({ error: "Elige un giro de la lista." }, 422);
+  const negocio =
+    entrada.negocio && typeof entrada.negocio.clase === "string" && entrada.negocio.clase.trim()
+      ? {
+          id: String(entrada.negocio.id ?? "").slice(0, 40),
+          clase: entrada.negocio.clase.slice(0, 300),
+          nombre: String(entrada.negocio.nombre ?? "").slice(0, 120),
+          marca: String(entrada.negocio.marca ?? entrada.negocio.nombre ?? "").slice(0, 80),
+        }
+      : null;
+  const giro = negocio ? giroParaClase(negocio.clase) : reconocerGiro(String(entrada.giro ?? ""));
+  if (!giro) {
+    return json({ error: "No reconocimos ese giro. Si es el nombre de un negocio, elígelo de la lista de sugerencias." }, 422);
+  }
 
   try {
     const { ubicacion, direccion } = await resolverUbicacion(
@@ -94,7 +143,7 @@ export default async (req: Request): Promise<Response> => {
     const etiqueta = typeof entrada.etiqueta === "string" ? entrada.etiqueta.trim().slice(0, 160) : "";
     const directorio = new DirectorioQueRecuerda(new DenueDirectorio({ token, timeoutMs: 25_000 }));
     const h = await calcularHechos(
-      { giro, ubicacion, direccion: etiqueta || direccion },
+      { giro, ubicacion, direccion: etiqueta || direccion, ...(negocio?.id ? { excluirId: negocio.id } : {}) },
       {
         directorio,
         censo,
@@ -120,7 +169,22 @@ export default async (req: Request): Promise<Response> => {
         todos.push(rel(x.ubicacion));
       }
     }
+    // Sucursales de la misma marca a 2 km: nombres con todas las palabras de lo que buscó el usuario.
+    let mismaMarca2km: number | null = null;
+    if (negocio?.marca) {
+      const vistos = new Set<string>();
+      mismaMarca2km = 0;
+      for (const lista of directorio.respuestas.values()) {
+        for (const x of lista) {
+          if (vistos.has(x.id) || x.id === negocio.id) continue;
+          vistos.add(x.id);
+          if (esDeLaMarca(x.nombre, negocio.marca) && distanciaMetros(c, x.ubicacion) <= 2_000) mismaMarca2km++;
+        }
+      }
+    }
     return json({
+      negocio: negocio ? { ...negocio, mismaMarca2km } : null,
+      calibrado: Boolean((calibracion as Calibracion).giros[giro.id]),
       centro: c,
       fuera_de_cdmx: h.poblacion === null,
       todos,
@@ -154,4 +218,4 @@ export default async (req: Request): Promise<Response> => {
   }
 };
 
-export const config = { path: ["/api/reporte", "/api/lugares"] };
+export const config = { path: ["/api/reporte", "/api/lugares", "/api/negocios"] };

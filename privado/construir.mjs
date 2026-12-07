@@ -30,6 +30,7 @@ const { GIROS } = await import("../src/domain/giros.ts").catch(async () => {
 });
 const esc = (t) => t.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 const opciones = GIROS.map((g) => `<option value="${esc(g.id)}">${esc(g.nombre)}</option>`).join("");
-const cuerpo = readFileSync(path.join(aqui, "plantilla.html"), "utf8").replace("__GIROS__", opciones);
+const girosJson = JSON.stringify(GIROS.map((g) => ({ id: g.id, nombre: g.nombre, sinonimos: g.sinonimos ?? [] }))).replace(/</g, "\\u003c");
+const cuerpo = readFileSync(path.join(aqui, "plantilla.html"), "utf8").replace("__GIROS__", opciones).replace("__GIROS_JSON__", girosJson);
 writeFileSync(path.join(aqui, "public/index.html"), `<!doctype html>\n<html lang="es-MX">\n<meta charset="utf-8">\n${cuerpo}\n</html>\n`);
 console.log(`Listo: función y página con ${GIROS.length} giros.`);

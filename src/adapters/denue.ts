@@ -128,3 +128,116 @@ export function parsearRespuestaDenue(datos: unknown): Negocio[] {
 }
 
 const limpiar = (s: string | undefined): string => (s ?? "").replace(/\s+/g, " ").trim();
+
+/** Un negocio encontrado por su nombre, con los datos públicos del DENUE que se muestran al usuario. */
+export interface NegocioEncontrado {
+  id: string;
+  nombre: string;
+  razonSocial: string;
+  clase: string;
+  estrato: string;
+  direccion: string;
+  colonia: string;
+  municipio: string;
+  estado: string;
+  cp: string;
+  telefono: string;
+  sitio: string;
+  ubicacion: LatLng;
+}
+
+interface RegistroDenueCompleto {
+  Id?: string;
+  CLEE?: string;
+  Nombre?: string;
+  Razon_social?: string;
+  Clase_actividad?: string;
+  Estrato?: string;
+  Tipo_vialidad?: string;
+  Calle?: string;
+  Num_Exterior?: string;
+  Num_Interior?: string;
+  Colonia?: string;
+  CP?: string;
+  Ubicacion?: string;
+  Telefono?: string;
+  Sitio_internet?: string;
+  Latitud?: string;
+  Longitud?: string;
+}
+
+const limpio = (s: string | undefined): string => (s ?? "").replace(/\s+/g, " ").trim();
+const titulo = (s: string): string =>
+  s
+    .toLowerCase()
+    .replace(/(^|[\s.(])\p{L}/gu, (m) => m.toUpperCase())
+    .replace(/(?<=\s)(De|Del|La|Las|Los|Y|E|En)(?=\s)/g, (m) => m.toLowerCase()) // "Ciudad de México"
+    .replace(/\b(i{1,3}|iv|vi{0,3}|ix)\b/gi, (m) => m.toUpperCase()); // "Polanco III Sección"
+
+/**
+ * Busca negocios por nombre con el método Nombre del DENUE.
+ * `entidad` = clave de 2 dígitos del estado ("09" = Ciudad de México) o "00" para todo el país.
+ */
+export async function buscarNegociosPorNombre(
+  nombre: string,
+  opciones: OpcionesDenue & { entidad?: string; maximo?: number },
+): Promise<NegocioEncontrado[]> {
+  const q = nombre.trim().slice(0, 80);
+  if (q.length < 3) return [];
+  const base = opciones.base ?? DENUE_BASE;
+  const fetchFn = opciones.fetch ?? fetch;
+  const entidad = /^\d{2}$/.test(opciones.entidad ?? "") ? opciones.entidad! : "00";
+  const maximo = Math.min(Math.max(opciones.maximo ?? 40, 1), 100);
+  let resp: Response;
+  try {
+    resp = await fetchFn(`${base}/Nombre/${encodeURIComponent(q)}/${entidad}/1/${maximo}/${opciones.token}`, {
+      signal: AbortSignal.timeout(opciones.timeoutMs ?? 20_000),
+    });
+  } catch {
+    throw new Error("Sin conexión con el DENUE"); // sin la URL: lleva el token
+  }
+  if (!resp.ok) throw new Error(`DENUE respondió ${resp.status}`);
+  const texto = (await resp.text()).trim();
+  if (!texto || /^no hay resultados/i.test(texto)) return [];
+  let datos: unknown;
+  try {
+    datos = JSON.parse(texto);
+  } catch {
+    throw new Error("DENUE respondió algo que no es JSON");
+  }
+  return parsearNegociosEncontrados(datos);
+}
+
+export function parsearNegociosEncontrados(datos: unknown): NegocioEncontrado[] {
+  if (!Array.isArray(datos)) return [];
+  const salida: NegocioEncontrado[] = [];
+  for (const r of datos as RegistroDenueCompleto[]) {
+    if (!r.Latitud?.trim() || !r.Longitud?.trim()) continue;
+    const lat = Number(r.Latitud);
+    const lng = Number(r.Longitud);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) continue;
+    // "CUAUHTÉMOC   , Cuauhtémoc, CIUDAD DE MÉXICO" → localidad, municipio, estado
+    const partes = limpio(r.Ubicacion).split(",").map((x) => x.trim()).filter(Boolean);
+    const estado = titulo(partes[partes.length - 1] ?? "");
+    const municipio = partes.length >= 2 ? partes[partes.length - 2]! : "";
+    const calle = [limpio(r.Tipo_vialidad), limpio(r.Calle)].filter((x) => x && x !== "NINGUNO").join(" ");
+    const numero = limpio(r.Num_Exterior) && limpio(r.Num_Exterior) !== "0" ? ` ${limpio(r.Num_Exterior)}` : "";
+    const interior = limpio(r.Num_Interior) ? ` int. ${limpio(r.Num_Interior)}` : "";
+    salida.push({
+      id: String(r.Id ?? r.CLEE ?? `${lat},${lng}`),
+      nombre: limpio(r.Nombre) || limpio(r.Razon_social) || "Sin nombre",
+      razonSocial: limpio(r.Razon_social),
+      clase: limpio(r.Clase_actividad),
+      estrato: limpio(r.Estrato),
+      direccion: titulo(`${calle}${numero}${interior}`),
+      colonia: titulo(limpio(r.Colonia)),
+      municipio,
+      estado,
+      cp: limpio(r.CP),
+      telefono: limpio(r.Telefono),
+      sitio: limpio(r.Sitio_internet),
+      ubicacion: { lat, lng },
+    });
+  }
+  return salida;
+}

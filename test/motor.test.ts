@@ -115,3 +115,14 @@ describe("nombre de la zona sin geocodificador", () => {
     expect(nombreDeZona(CENTRO, [])).toBeNull();
   });
 });
+
+describe("búsqueda por nombre de negocio", () => {
+  it("no cuenta al propio negocio como su competencia", async () => {
+    const negocios = negociosDeEjemplo();
+    const propio = negocios.find((n) => n.nombre === "Café Uno")!;
+    const sin = await calcularHechos({ ...solicitud, excluirId: propio.id }, dependencias({ directorio: new DirectorioFalso(negocios) }));
+    const con = await calcularHechos(solicitud, dependencias({ directorio: new DirectorioFalso(negocios) }));
+    expect(sin.competencia.en1km).toBe(con.competencia.en1km - 1);
+    expect(sin.competencia.cercanos.some((c) => c.nombre === "Café Uno")).toBe(false);
+  });
+});
