@@ -4,6 +4,7 @@
 //
 // POST /api/reporte   { giro, ubicacion } o { giro, lat, lng }   →  reporte completo
 // GET  /api/reporte?ping=1                                       →  valida la clave
+// GET  /api/lugares?q=parque mexico                               →  lugares que coinciden (OpenStreetMap)
 // Encabezado obligatorio: x-clave (igual a la variable de entorno CLAVE_SHERLOK).
 // Variables de entorno en Netlify: DENUE_TOKEN y CLAVE_SHERLOK (secretas).
 
@@ -12,7 +13,7 @@ import agebs from "../../data/censo-09.json";
 import calibracion from "../../src/data/calibracion-cdmx.json";
 import { CensoEnMemoria, type AgebCenso } from "../../src/adapters/censo-json.js";
 import { DenueDirectorio } from "../../src/adapters/denue.js";
-import { SinGeocodificador } from "../../src/adapters/google-geocoding.js";
+import { NominatimGeocodificador } from "../../src/adapters/nominatim.js";
 import { SinIsocronas } from "../../src/adapters/openrouteservice.js";
 import type { Calibracion } from "../../src/domain/calibracion.js";
 import { distanciaMetros, type LatLng } from "../../src/domain/geo.js";
@@ -28,7 +29,7 @@ const env = (k: string): string | undefined =>
   (typeof Netlify !== "undefined" ? Netlify.env.get(k) : undefined) ?? process.env[k];
 
 const censo = new CensoEnMemoria(agebs as AgebCenso[]);
-const geo = new SinGeocodificador();
+const geo = new NominatimGeocodificador({ userAgent: "sherlok-privado-trias-lab/1.0 (buscador privado de ubicaciones)" });
 
 /** Guarda lo que devolvió el DENUE para dibujar en el radar a toda la competencia a 2 km. */
 class DirectorioQueRecuerda implements Directorio {
@@ -56,13 +57,22 @@ const json = (cuerpo: unknown, status = 200) =>
 
 export default async (req: Request): Promise<Response> => {
   if (!claveValida(req.headers.get("x-clave"))) return json({ error: "Clave incorrecta." }, 401);
+  const url = new URL(req.url);
+  if (url.pathname.startsWith("/api/lugares")) {
+    try {
+      const lugares = await geo.buscarLugares(url.searchParams.get("q") ?? "", 6);
+      return json({ lugares });
+    } catch {
+      return json({ error: "No pudimos buscar lugares en este momento." }, 503);
+    }
+  }
   if (req.method === "GET") return json({ ok: true });
   if (req.method !== "POST") return json({ error: "Método no permitido." }, 405);
 
   const token = env("DENUE_TOKEN");
   if (!token) return json({ error: "Falta configurar el token del INEGI en Netlify (DENUE_TOKEN)." }, 503);
 
-  let entrada: { giro?: string; ubicacion?: string; lat?: number; lng?: number };
+  let entrada: { giro?: string; ubicacion?: string; lat?: number; lng?: number; etiqueta?: string };
   try {
     entrada = await req.json();
   } catch {
@@ -78,11 +88,13 @@ export default async (req: Request): Promise<Response> => {
         ...(typeof entrada.lat === "number" && typeof entrada.lng === "number" ? { lat: entrada.lat, lng: entrada.lng } : {}),
       },
       geo,
-      false,
+      true, // con Nominatim también se aceptan nombres de lugares y direcciones escritas
     );
+    // Si eligió un lugar de la lista, el reporte lleva ese nombre (p. ej. "Parque México, Hipódromo").
+    const etiqueta = typeof entrada.etiqueta === "string" ? entrada.etiqueta.trim().slice(0, 160) : "";
     const directorio = new DirectorioQueRecuerda(new DenueDirectorio({ token, timeoutMs: 25_000 }));
     const h = await calcularHechos(
-      { giro, ubicacion, direccion },
+      { giro, ubicacion, direccion: etiqueta || direccion },
       {
         directorio,
         censo,
@@ -142,4 +154,4 @@ export default async (req: Request): Promise<Response> => {
   }
 };
 
-export const config = { path: "/api/reporte" };
+export const config = { path: ["/api/reporte", "/api/lugares"] };

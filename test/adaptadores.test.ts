@@ -246,3 +246,38 @@ describe("caché del DENUE", () => {
     expect(origen.buscar).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("búsqueda de lugares por nombre (Nominatim)", () => {
+  const respuesta = [
+    { lat: "19.4122", lon: "-99.1689", name: "Parque México", display_name: "Parque México, Hipódromo, Cuauhtémoc, Ciudad de México, México",
+      address: { suburb: "Hipódromo", city_district: "Cuauhtémoc", city: "Ciudad de México", state: "Ciudad de México" } },
+    { lat: "19.4122", lon: "-99.1689", name: "Parque México", display_name: "duplicado",
+      address: { suburb: "Hipódromo", city_district: "Cuauhtémoc", state: "Ciudad de México" } },
+    { lat: "40.4", lon: "-3.7", name: "Parque de México (España)", address: {} },
+    { lat: "x", lon: "y", name: "roto" },
+  ];
+
+  it("lee lugares de México, sin duplicados ni coordenadas inválidas", async () => {
+    const { parsearLugares } = await import("../src/adapters/nominatim.js");
+    expect(parsearLugares(respuesta)).toEqual([
+      { nombre: "Parque México", detalle: "Hipódromo, Cuauhtémoc, Ciudad de México", ubicacion: { lat: 19.4122, lng: -99.1689 } },
+    ]);
+    expect(parsearLugares({ error: "x" })).toEqual([]);
+  });
+
+  it("consulta con país México, español y User-Agent propio; geocodifica con el primero", async () => {
+    const { NominatimGeocodificador } = await import("../src/adapters/nominatim.js");
+    const fetchFalso = vi.fn(async (_u: string | URL | Request, _i?: RequestInit) => new Response(JSON.stringify(respuesta)));
+    const g = new NominatimGeocodificador({ fetch: fetchFalso as unknown as typeof fetch });
+    const r = await g.geocodificar("parque mexico");
+    expect(r).toEqual({ ubicacion: { lat: 19.4122, lng: -99.1689 }, direccion: "Parque México, Hipódromo, Cuauhtémoc, Ciudad de México" });
+    const url = new URL(String(fetchFalso.mock.calls[0]?.[0]));
+    expect(url.searchParams.get("countrycodes")).toBe("mx");
+    expect(url.searchParams.get("accept-language")).toBe("es");
+    expect(url.searchParams.get("viewbox")).toBe("-99.45,19.75,-98.85,19.05"); // prefiere CDMX
+    expect(url.searchParams.get("bounded")).toBe("0"); // sin excluir el resto del país
+    expect((fetchFalso.mock.calls[0]?.[1]?.headers as Record<string, string>)["User-Agent"]).toMatch(/sherlok/);
+    expect(await g.buscarLugares("ab")).toEqual([]); // muy corto: no consulta
+    expect(fetchFalso).toHaveBeenCalledTimes(1);
+  });
+});

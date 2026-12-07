@@ -119,6 +119,15 @@ tr:last-child td{border-bottom:0}
 .form .btn.sec:hover{background:var(--violet-50)}
 .top .nav{display:flex!important}
 #salir{min-height:36px;padding:0 14px;font-size:14px}
+.sug{margin-top:6px;border:1px solid var(--lav-200);border-radius:12px;overflow:hidden;background:#fff}
+.sug button{display:block;width:100%;padding:10px 14px;border:0;border-bottom:1px solid var(--lav-100);background:#fff;text-align:left;cursor:pointer;color:var(--ink-900);font:15px/1.35 "Plus Jakarta Sans",sans-serif}
+.sug button:last-child{border-bottom:0}
+.sug button:hover,.sug button:focus-visible{background:var(--violet-50)}
+.sug small{display:block;color:var(--ink-500);font-size:13px}
+.sug .vacio{padding:10px 14px;color:var(--ink-500);font-size:14px}
+.ejemplos{margin:8px 0 0;font-size:13px;color:var(--ink-500);line-height:2}
+.ejemplos button{border:1px solid var(--lav-200);background:var(--violet-50);color:var(--violet-700);border-radius:999px;padding:3px 10px;font:600 13px "Plus Jakarta Sans",sans-serif;cursor:pointer;margin-right:4px}
+.elegido{margin:8px 0 0;font-size:13px;color:var(--verde);font-weight:600}
 .aviso-cdmx{background:var(--ambar-f);color:var(--ambar);border-radius:12px;padding:12px 16px;font-size:14px}
 </style>
 
@@ -144,7 +153,7 @@ tr:last-child td{border-bottom:0}
       <span class="eti">Tu buscador de ubicaciones</span>
       <h1>Investiga la zona <em>antes de firmar la renta.</em></h1>
       <p class="bajada solo-grande">Elige el giro y marca el punto. Sherlok consulta en vivo el directorio de negocios del INEGI, lo cruza con el Censo y te da el reporte completo.</p>
-      <p class="solo-grande" style="font-size:14px;color:var(--lav-400)">La población y el nivel socioeconómico están cargados para la Ciudad de México. En otras ciudades verás la competencia y el entorno.</p>
+      <p class="solo-grande" style="font-size:14px;color:var(--lav-400)">Busca por nombre: un parque, una plaza, un mercado, una estación o una calle. La población y el nivel socioeconómico están cargados para la Ciudad de México. En otras ciudades verás la competencia y el entorno.</p>
     </div>
     <form class="card form" id="form" novalidate>
       <h3>Analiza una ubicación</h3>
@@ -153,8 +162,15 @@ tr:last-child td{border-bottom:0}
         <select id="giro">__GIROS__</select>
       </div>
       <div class="campo">
-        <label for="ubicacion">Ubicación</label>
-        <input id="ubicacion" placeholder="Enlace de Google Maps o coordenadas" autocomplete="off">
+        <label for="ubicacion">¿Dónde?</label>
+        <input id="ubicacion" placeholder="Nombre del lugar, dirección o enlace de Maps" autocomplete="off" aria-describedby="ejemplos" aria-controls="sugerencias">
+        <div id="sugerencias" class="sug" role="listbox" hidden></div>
+        <p class="ejemplos" id="ejemplos">Prueba con:
+          <button type="button" data-q="Parque México, Condesa">Parque México</button>
+          <button type="button" data-q="Mercado de Coyoacán">Mercado de Coyoacán</button>
+          <button type="button" data-q="Metro Insurgentes">Metro Insurgentes</button>
+          <button type="button" data-q="Plaza Satélite">Plaza Satélite</button>
+        </p>
         <div class="mini">
           <button class="btn sec" type="button" id="abrir-mapa">Elegir en el mapa</button>
           <button class="btn sec" type="button" id="mi-ubicacion">Usar mi ubicación</button>
@@ -222,11 +238,56 @@ $("salir").addEventListener("click", () => { clave = ""; guardar("sherlok_clave"
 $("ir-inicio").addEventListener("click", () => { if (clave) inicio(); });
 
 // ---- mapa para elegir el punto ----
-let mapa = null, marca = null;
-function fijar(lat, lng) {
-  $("ubicacion").value = `${lat.toFixed(6)}, ${lng.toFixed(6)}`;
+let mapa = null, marca = null, elegido = null;
+function mover(lat, lng) {
   if (mapa) { if (marca) marca.setLatLng([lat, lng]); else marca = L.marker([lat, lng]).addTo(mapa); mapa.setView([lat, lng], Math.max(mapa.getZoom(), 16)); }
 }
+function fijar(lat, lng) {
+  elegido = null;
+  $("ubicacion").value = `${lat.toFixed(6)}, ${lng.toFixed(6)}`;
+  $("sugerencias").hidden = true;
+  mover(lat, lng);
+}
+
+// ---- buscar lugares por nombre ----
+const esCoordOEnlace = (t) => /^-?\d{1,2}\.\d+\s*,\s*-?\d{1,3}\.\d+$/.test(t) || /^https?:\/\//i.test(t);
+let reloj = null, ultimaConsulta = "", lugares = [];
+$("ubicacion").addEventListener("input", () => {
+  elegido = null;
+  clearTimeout(reloj);
+  const q = $("ubicacion").value.trim();
+  if (q.length < 3 || esCoordOEnlace(q)) { $("sugerencias").hidden = true; return; }
+  reloj = setTimeout(() => buscarLugares(q), 450);
+});
+async function buscarLugares(q) {
+  ultimaConsulta = q;
+  const caja = $("sugerencias");
+  caja.hidden = false; caja.innerHTML = `<div class="vacio">Buscando “${esc(q)}”…</div>`;
+  try {
+    const r = await fetch("/api/lugares?q=" + encodeURIComponent(q), { headers: { "x-clave": clave } });
+    const d = await r.json();
+    if (q !== ultimaConsulta) return;
+    lugares = d.lugares ?? [];
+    caja.innerHTML = lugares.length
+      ? lugares.map((l, i) => `<button type="button" role="option" data-i="${i}"><b>${esc(l.nombre)}</b><small>${esc(l.detalle)}</small></button>`).join("")
+      : `<div class="vacio">No encontramos “${esc(q)}”. Prueba con otro nombre o marca el punto en el mapa.</div>`;
+  } catch { caja.innerHTML = `<div class="vacio">No pudimos buscar ahora. Marca el punto en el mapa.</div>`; }
+}
+function elegir(l) {
+  const corta = l.detalle ? `${l.nombre}, ${l.detalle.split(", ")[0]}` : l.nombre;
+  elegido = { lat: l.ubicacion.lat, lng: l.ubicacion.lng, etiqueta: corta };
+  $("ubicacion").value = corta;
+  $("sugerencias").hidden = true;
+  mover(elegido.lat, elegido.lng);
+}
+$("sugerencias").addEventListener("click", (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  elegir(lugares[Number(b.dataset.i)]);
+});
+$("ejemplos").addEventListener("click", (e) => {
+  const b = e.target.closest("button[data-q]"); if (!b) return;
+  $("ubicacion").value = b.dataset.q; elegido = null; buscarLugares(b.dataset.q);
+}); 
 $("abrir-mapa").addEventListener("click", () => {
   $("selector").hidden = false;
   if (mapa || !window.L) return;
@@ -248,17 +309,17 @@ $("form").addEventListener("submit", async (e) => {
   e.preventDefault();
   $("err").hidden = true;
   const ubic = $("ubicacion").value.trim();
-  if (!ubic) { $("err").textContent = "Marca el punto en el mapa, usa tu ubicación o pega un enlace de Google Maps."; $("err").hidden = false; return; }
-  await investigar($("giro").value, ubic);
+  if (!ubic) { $("err").textContent = "Escribe el nombre de un lugar, marca el punto en el mapa o usa tu ubicación."; $("err").hidden = false; return; }
+  await investigar($("giro").value, ubic, elegido);
 });
-async function investigar(giro, ubic) {
+async function investigar(giro, ubic, punto) {
   const btn = $("investigar"); btn.disabled = true; btn.textContent = "Investigando…";
   const ol = $("pasos"); ol.hidden = false; ol.innerHTML = PASOS.map((p) => `<li>${p}</li>`).join("");
   const timers = PASOS.map((_, i) => setTimeout(() => ol.children[i]?.classList.add("ok"), 700 * (i + 1)));
   try {
-    const d = await api("POST", { giro, ubicacion: ubic });
+    const d = await api("POST", punto ? { giro, lat: punto.lat, lng: punto.lng, etiqueta: punto.etiqueta } : { giro, ubicacion: ubic });
     const h = leer("sherlok_hist", []).filter((x) => !(x.giro === giro && x.ubic === ubic));
-    h.unshift({ giro, ubic, nombre: d.giro, zona: d.zona, total: d.total, veredicto: d.veredicto, fecha: new Date().toISOString() });
+    h.unshift({ giro, ubic, punto: punto ?? null, nombre: d.giro, zona: d.zona, total: d.total, veredicto: d.veredicto, fecha: new Date().toISOString() });
     guardar("sherlok_hist", h.slice(0, 25));
     mostrar(d);
   } catch (err) {
@@ -276,7 +337,7 @@ function inicio() {
 $("hist").addEventListener("click", (e) => {
   const b = e.target.closest("button"); if (!b) return;
   const x = leer("sherlok_hist", [])[Number(b.dataset.i)]; if (!x) return;
-  $("giro").value = x.giro; $("ubicacion").value = x.ubic; vista("inicio"); investigar(x.giro, x.ubic);
+  $("giro").value = x.giro; $("ubicacion").value = x.ubic; elegido = x.punto ?? null; vista("inicio"); investigar(x.giro, x.ubic, x.punto ?? null);
 });
 
 function gauge(t) {
