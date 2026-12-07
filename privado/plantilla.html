@@ -435,7 +435,7 @@ function mostrar(d) {
   const p = d.pob;
   const cifras = [
     [ent(d.en1), "competidores a 1 km"], [ent(d.en2), "competidores de 1 a 2 km"],
-    [p ? ent(p[0]) : "—", "habitantes a 1 km"], [p ? ent(p[1]) : "—", "viviendas habitadas a 1 km"],
+    [p ? ent(p[0]) : "—", "habitantes a 1 km (est. 2025)"], [p ? ent(p[1]) : "—", "viviendas habitadas a 1 km (est. 2025)"],
     [d.hpc != null ? ent(d.hpc) : "—", "habitantes por negocio del giro (contando el tuyo)"], [d.nse ? esc(d.nse[0]) : "—", "nivel socioeconómico"],
   ];
   const maps = `https://www.google.com/maps?q=${d.centro.lat},${d.centro.lng}`;
@@ -484,7 +484,7 @@ function mostrar(d) {
         <ul class="l">${d.oport.map((o) => `<li>${esc(o[0])}: ${ent(o[1])} a 1 km${o[2] != null ? ` · ${ent(o[2])} habitantes por negocio` : ""}</li>`).join("")}</ul></div>
     </section>
     <section class="card"><h2>Siguientes pasos</h2>${lista(d.pasos, "")}</section>
-    <section class="card" style="background:var(--violet-50);border-color:transparent"><h3>Fuentes</h3><p class="tenue" style="margin:0">INEGI: DENUE consultado en vivo y Censo de Población y Vivienda 2020 por AGEB. Índice socioeconómico propio de Sherlok. Sherlok no pronostica ventas: la decisión es tuya.</p></section>`;
+    <section class="card" style="background:var(--violet-50);border-color:transparent"><h3>Fuentes</h3><p class="tenue" style="margin:0">INEGI: DENUE consultado en vivo. Población y viviendas: Censo de Población y Vivienda 2020 por AGEB, actualizado a 2025 con el crecimiento de cada municipio según la Encuesta Intercensal 2025 (estimación: supone que todas las colonias del municipio crecieron igual). Índice socioeconómico propio de Sherlok, con variables del Censo 2020. Sherlok no pronostica ventas: la decisión es tuya.</p></section>`;
   vista("reporte");
   $("otra").addEventListener("click", inicio);
   dibujarRadar(d);

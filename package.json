@@ -15,7 +15,8 @@
     "test": "vitest run",
     "censo:cargar": "tsx scripts/cargar-censo.ts",
     "calibrar": "tsx scripts/calibrar.ts",
-    "privado:construir": "tsx privado/construir.mjs"
+    "privado:construir": "tsx privado/construir.mjs",
+    "censo:actualizar": "tsx scripts/actualizar-censo.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.1.0",
