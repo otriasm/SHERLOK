@@ -58,6 +58,26 @@ export const ERRORES = {
   demasiadasSolicitudes: "Hiciste muchas consultas seguidas. Espera un minuto e intenta de nuevo.",
 };
 
+export const CUENTA = {
+  enlaceEnviado: "Te mandamos un enlace a tu correo. Ábrelo en este dispositivo para entrar (vale 15 minutos).",
+  enlaceInvalido: "Ese enlace ya se usó o venció. Pide uno nuevo.",
+  emailInvalido: "Escribe un correo válido.",
+  necesitasEntrar: "Entra con tu correo para continuar.",
+  sinCreditos: "No tienes créditos. Compra un paquete para desbloquear el reporte completo.",
+  desbloqueado: "Listo: el reporte completo está desbloqueado.",
+  pagosNoConfigurados: "Los pagos todavía no están activos. Escríbenos para comprar créditos.",
+  paqueteInvalido: "Ese paquete no existe.",
+  llaveApiInvalida: "Llave de API inválida o revocada.",
+  sinCreditosApi: "Sin créditos. Compra un paquete en tu cuenta para seguir usando la API.",
+};
+
+export const BLOQUEO = {
+  titulo: "Desbloquea el reporte completo",
+  detalle: "Con 1 crédito ves todo el detalle y puedes descargarlo en PDF. Al desbloquearlo, cualquiera con el enlace lo verá completo.",
+  boton: "Desbloquear · 1 crédito",
+  bienvenida: "Tu primer reporte completo es gratis al crear tu cuenta.",
+};
+
 export const SIGUIENTES_PASOS_BASE = [
   "Visita la zona en dos horarios distintos (mañana y tarde) y cuenta cuánta gente pasa frente al local.",
   "Entra a 2 o 3 competidores cercanos: revisa precios, horario y qué tan llenos están.",

@@ -81,6 +81,20 @@ describe("giros", () => {
     expect(tipoGenerador("Hospitales generales del sector público")).toBe("salud");
     expect(tipoGenerador("Comercio al por menor de ropa")).toBeNull();
   });
+
+  it("no confunde clases reales del DENUE que se parecen (validado en Roma Norte)", () => {
+    const abarrotes = reconocerGiro("abarrotes")!;
+    const papeleria = reconocerGiro("papeleria")!;
+    expect(esCompetencia(abarrotes, "Comercio al por mayor de abarrotes")).toBe(false);
+    expect(esCompetencia(abarrotes, "Comercio al por menor en tiendas de abarrotes, ultramarinos y misceláneas")).toBe(true);
+    expect(esCompetencia(papeleria, "Comercio al por mayor de artículos de papelería")).toBe(false);
+    expect(esCompetencia(papeleria, "Fabricación de productos de papelería")).toBe(false);
+    expect(tipoGenerador("Salones y clínicas de belleza y peluquerías")).toBeNull();
+    expect(tipoGenerador("Servicios de investigación de mercados y encuestas de opinión pública")).toBeNull();
+    expect(tipoGenerador("Alquiler de autobuses con chofer")).toBeNull();
+    expect(tipoGenerador("Transporte colectivo urbano y suburbano de pasajeros en metro")).toBe("transporte");
+    expect(tipoGenerador("Clínicas de consultorios médicos del sector público")).toBe("salud");
+  });
 });
 
 describe("nivel socioeconómico", () => {
@@ -128,6 +142,15 @@ describe("puntaje", () => {
     const saturada = calcularPuntaje({ ...base, densidad1km: 3.2 });
     const holgada = calcularPuntaje({ ...base, densidad1km: 0.8 });
     expect(holgada.total).toBeGreaterThan(saturada.total);
+  });
+
+  it("muchos competidores por habitante bajan el puntaje aunque la zona tenga buen mercado (caso Roma Norte)", () => {
+    // Cifras reales de una cafetería en Roma Norte: 283 cafeterías a 1 km y 25,547 habitantes.
+    const roma = calcularPuntaje({ ...base, competencia1km: 283, densidad1km: 90, densidadAnillo: 61.4, poblacion1km: 25_547, generadoresRelevantes: 539, nse: 83 });
+    const competencia = roma.componentes.find((c) => c.clave === "competencia")!;
+    expect(competencia.valor).toBeLessThan(25);
+    expect(competencia.explicacion).toMatch(/90 habitantes por competidor/);
+    expect(roma.veredicto).not.toBe("avanzar");
   });
 
   it("sin censo baja la confianza y avisa", () => {
@@ -196,5 +219,90 @@ describe("calculadora", () => {
     const r = calcular({ ...entrada, costoVariablePorTicket: 90 });
     expect(r.clientesEquilibrioDia).toBeNull();
     expect(r.avisos[0]).toMatch(/pierde dinero/);
+  });
+});
+
+describe("calibración empírica", () => {
+  it("calcula cuantiles y percentiles con interpolación y empates", async () => {
+    const { cuantiles, percentil } = await import("../src/domain/calibracion.js");
+    const q = cuantiles(Array.from({ length: 101 }, (_, i) => i)); // 0..100
+    expect(q).toHaveLength(21);
+    expect(q[10]).toBe(50);
+    expect(percentil(50, q)).toBe(50);
+    expect(percentil(52.5, q)).toBe(53);
+    expect(percentil(-1, q)).toBe(0);
+    expect(percentil(1_000, q)).toBe(100);
+    // Con muchos ceros (p. ej. purificadoras sin generadores), 0 queda a media tabla, no en 0.
+    const ceros = cuantiles([0, 0, 0, 0, 0, 0, 0, 0, 5, 10]);
+    expect(percentil(0, ceros)).toBeGreaterThan(30);
+  });
+
+  it("con calibración, una zona típica sale a media tabla y una saturada baja", async () => {
+    const { cuantiles } = await import("../src/domain/calibracion.js");
+    const cal = {
+      region: "Ciudad de Prueba",
+      habitantesPorCompetidor: cuantiles([200, 400, 600, 800, 1_000, 1_200, 1_400, 1_600, 1_800, 2_000]),
+      generadoresRelevantes: cuantiles([10, 20, 30, 40, 50, 60, 70, 80, 90, 100]),
+      poblacion1km: cuantiles([10_000, 20_000, 30_000, 40_000, 50_000, 60_000, 70_000]),
+    };
+    const tipica = calcularPuntaje({
+      competencia1km: 39, densidad1km: 12.4, densidadAnillo: 12.4, poblacion1km: 40_000,
+      generadoresRelevantes: 55, nse: 60, nseObjetivo: [50, 100], agebsConDato: 10, calibracion: cal,
+    });
+    expect(tipica.componentes.find((c) => c.clave === "mercado")!.valor).toBe(50);
+    expect(tipica.componentes.find((c) => c.clave === "generadores")!.valor).toBe(50);
+    expect(tipica.componentes.find((c) => c.clave === "mercado")!.explicacion).toMatch(/50% de las zonas de Ciudad de Prueba/);
+    expect(tipica.veredicto).toBe("negociar");
+
+    const saturada = calcularPuntaje({
+      competencia1km: 199, densidad1km: 63, densidadAnillo: 30, poblacion1km: 40_000,
+      generadoresRelevantes: 55, nse: 60, nseObjetivo: [50, 100], agebsConDato: 10, calibracion: cal,
+    });
+    expect(saturada.componentes.find((c) => c.clave === "competencia")!.valor).toBeLessThan(10);
+    expect(saturada.total).toBeLessThan(tipica.total);
+  });
+});
+
+describe("comparación con la ciudad en lenguaje natural", () => {
+  it("usa frases naturales en los extremos", async () => {
+    const { comparacionCiudad } = await import("../src/domain/puntaje.js");
+    expect(comparacionCiudad(0, "CDMX", "más holgado que", "más holgadas", "más saturadas")).toBe(": de las zonas más saturadas de CDMX");
+    expect(comparacionCiudad(100, "CDMX", "más que", "más pobladas", "menos pobladas")).toBe(": de las zonas más pobladas de CDMX");
+    expect(comparacionCiudad(72, "CDMX", "más que", "a", "b")).toBe(": más que el 72% de las zonas de CDMX");
+  });
+});
+
+describe("giro a partir de una clase del DENUE", () => {
+  it("usa el giro del catálogo si existe y si no arma uno buscable", async () => {
+    const { giroParaClase, esCompetencia } = await import("../src/domain/giros.js");
+    expect(giroParaClase("Cafeterías, fuentes de sodas, neverías, refresquerías y similares").id).toBe("cafeteria");
+    const ropa = giroParaClase("Comercio al por menor de ropa, excepto de bebé y lencería");
+    expect(ropa.id).toMatch(/^clase-/);
+    expect(ropa.nombre).toBe("Comercio al por menor de ropa");
+    expect(ropa.busquedaDenue).toBe("lenceria");
+    expect(esCompetencia(ropa, "Comercio al por menor de ropa, excepto de bebé y lencería")).toBe(true);
+    expect(esCompetencia(ropa, "Comercio al por menor de ropa de bebé")).toBe(false);
+  });
+});
+
+describe("entidades y marcas", () => {
+  it("reconoce el estado con los nombres que usan OpenStreetMap y el INEGI", async () => {
+    const { claveEntidad } = await import("../src/domain/entidades.js");
+    expect(claveEntidad("Ciudad de México")).toBe("09");
+    expect(claveEntidad("Estado de México")).toBe("15");
+    expect(claveEntidad("Veracruz de Ignacio de la Llave")).toBe("30");
+    expect(claveEntidad("Baja California Sur")).toBe("03");
+    expect(claveEntidad("Baja California")).toBe("02");
+    expect(claveEntidad("Nuevo León")).toBe("19");
+    expect(claveEntidad("Atlántida")).toBeNull();
+  });
+
+  it("cuenta como misma marca solo si están todas las palabras, en singular o plural", async () => {
+    const { esDeLaMarca } = await import("../src/domain/entidades.js");
+    expect(esDeLaMarca("FARMACIA SIMILARES", "Farmacias Similares")).toBe(true);
+    expect(esDeLaMarca("FARMACIAS SIMILARES GI", "farmacias similares")).toBe(true);
+    expect(esDeLaMarca("CONSULTORIO DE FARMACIAS SIMILARES", "Farmacias Similares")).toBe(true);
+    expect(esDeLaMarca("FARMACIA SAN PABLO", "Farmacias Similares")).toBe(false);
+    expect(esDeLaMarca("CONSULTORIO MEDICO", "Consultorio de Farmacias Similares")).toBe(false);
   });
 });

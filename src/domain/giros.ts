@@ -17,6 +17,12 @@ export interface Giro {
   sinonimos: string[];
   scian: string;
   claseDenue: string[];
+  /**
+   * Palabra del nombre de la clase para el método Buscar del DENUE. Trae exactamente la misma
+   * competencia que filtrar "todos" (validado en Roma Norte e Iztapalapa, 16 de 16 giros) y es
+   * 10 veces más rápida en zonas densas.
+   */
+  busquedaDenue: string;
   generadores: TipoGenerador[];
   nseObjetivo: [number, number];
   perfilCliente: string;
@@ -39,7 +45,8 @@ export const GENERADORES: Record<TipoGenerador, { nombre: string; claseDenue: st
   },
   salud: {
     nombre: "Hospitales y clínicas",
-    claseDenue: ["hospitales", "consultorios de medicina", "clinicas", "laboratorios medicos"],
+    // Sin "consultorios de medicina" (son miles y pequeños) ni "clinicas" a secas (atrapa "clínicas de belleza").
+    claseDenue: ["hospitales", "clinicas de consultorios medicos", "laboratorios medicos"],
   },
   oficinas: {
     nombre: "Oficinas y corporativos",
@@ -51,11 +58,13 @@ export const GENERADORES: Record<TipoGenerador, { nombre: string; claseDenue: st
   },
   comercio: {
     nombre: "Plazas, mercados y supermercados",
-    claseDenue: ["supermercados", "tiendas departamentales", "minisupers", "mercados", "centros comerciales"],
+    // Sin "mercados" a secas: atrapa "investigación de mercados".
+    claseDenue: ["al por menor en supermercados", "tiendas departamentales", "al por menor en minisupers", "centros comerciales"],
   },
   transporte: {
     nombre: "Transporte",
-    claseDenue: ["transporte colectivo", "metro", "autobuses", "terminales"],
+    // Solo transporte de pasajeros (incluye metro, trolebús y tren ligero); no la renta de autobuses.
+    claseDenue: ["transporte colectivo"],
   },
   hospedaje: {
     nombre: "Hoteles",
@@ -70,6 +79,7 @@ export const GIROS: Giro[] = [
     sinonimos: ["cafe", "coffee", "cafeteria de especialidad", "barra de cafe"],
     scian: "722515",
     claseDenue: ["cafeterias"],
+    busquedaDenue: "cafeterias",
     generadores: ["oficinas", "educacion", "salud", "comercio"],
     nseObjetivo: [50, 100],
     perfilCliente:
@@ -81,6 +91,7 @@ export const GIROS: Giro[] = [
     sinonimos: ["tacos", "tacos al pastor", "torteria", "tortas"],
     scian: "722514",
     claseDenue: ["tacos y tortas"],
+    busquedaDenue: "tacos",
     generadores: ["oficinas", "educacion", "transporte", "comercio"],
     nseObjetivo: [0, 100],
     perfilCliente: "Consumo de paso y de barrio, con picos a la hora de la comida y en la noche.",
@@ -91,6 +102,7 @@ export const GIROS: Giro[] = [
     sinonimos: ["restaurante", "fonda", "comida corrida", "cocina economica", "comedor"],
     scian: "722511",
     claseDenue: ["a la carta o de comida corrida"],
+    busquedaDenue: "carta",
     generadores: ["oficinas", "gobierno", "salud", "educacion"],
     nseObjetivo: [20, 100],
     perfilCliente: "Personas que comen fuera entre semana cerca de su trabajo; también familias en fin de semana.",
@@ -101,6 +113,7 @@ export const GIROS: Giro[] = [
     sinonimos: ["pizza", "pizzeria", "hamburguesas", "pollo rostizado", "alitas", "hot dogs"],
     scian: "722513",
     claseDenue: ["pizzas, hamburguesas"],
+    busquedaDenue: "pizzas",
     generadores: ["educacion", "comercio"],
     nseObjetivo: [20, 90],
     perfilCliente: "Hogares que piden para llevar o a domicilio, sobre todo en la noche y en fin de semana.",
@@ -111,6 +124,7 @@ export const GIROS: Giro[] = [
     sinonimos: ["pan", "panaderia", "pasteleria", "bizcocheria"],
     scian: "311812",
     claseDenue: ["panificacion tradicional"],
+    busquedaDenue: "panificacion",
     generadores: ["comercio", "educacion", "transporte"],
     nseObjetivo: [0, 85],
     perfilCliente: "Hogares de la zona con compra diaria, con picos temprano en la mañana y en la tarde-noche.",
@@ -120,7 +134,8 @@ export const GIROS: Giro[] = [
     nombre: "Tienda de abarrotes",
     sinonimos: ["abarrotes", "tiendita", "miscelanea", "tienda de la esquina"],
     scian: "461110",
-    claseDenue: ["abarrotes"],
+    claseDenue: ["al por menor en tiendas de abarrotes"],
+    busquedaDenue: "abarrotes",
     generadores: ["educacion", "transporte"],
     nseObjetivo: [0, 70],
     perfilCliente: "Hogares a pocas cuadras que hacen compras pequeñas varias veces por semana.",
@@ -131,6 +146,7 @@ export const GIROS: Giro[] = [
     sinonimos: ["farmacia", "botica", "drogueria"],
     scian: "464111",
     claseDenue: ["farmacias"],
+    busquedaDenue: "farmacias",
     generadores: ["salud", "comercio"],
     nseObjetivo: [0, 100],
     perfilCliente: "Hogares de la zona y pacientes de consultorios y hospitales cercanos.",
@@ -141,6 +157,7 @@ export const GIROS: Giro[] = [
     sinonimos: ["lavanderia", "tintoreria", "planchaduria", "autoservicio de lavado"],
     scian: "812210",
     claseDenue: ["lavanderias y tintorerias"],
+    busquedaDenue: "lavanderias",
     generadores: ["oficinas", "hospedaje"],
     nseObjetivo: [35, 100],
     perfilCliente: "Personas que viven solas o en departamentos pequeños, y quienes trabajan cerca y usan tintorería.",
@@ -151,6 +168,7 @@ export const GIROS: Giro[] = [
     sinonimos: ["ferreteria", "tlapaleria", "materiales"],
     scian: "467111",
     claseDenue: ["ferreterias y tlapalerias"],
+    busquedaDenue: "ferreterias",
     generadores: ["comercio"],
     nseObjetivo: [0, 80],
     perfilCliente: "Hogares que hacen reparaciones y pequeños contratistas; la compra es por necesidad y cercanía.",
@@ -161,6 +179,7 @@ export const GIROS: Giro[] = [
     sinonimos: ["purificadora", "agua purificada", "garrafones"],
     scian: "312112",
     claseDenue: ["purificacion y embotellado de agua"],
+    busquedaDenue: "purificacion",
     generadores: [],
     nseObjetivo: [0, 65],
     perfilCliente: "Hogares que rellenan garrafón cada semana; importa la cercanía y el servicio a domicilio.",
@@ -171,6 +190,7 @@ export const GIROS: Giro[] = [
     sinonimos: ["gym", "gimnasio", "crossfit", "box", "centro de acondicionamiento"],
     scian: "713943",
     claseDenue: ["acondicionamiento fisico"],
+    busquedaDenue: "acondicionamiento",
     generadores: ["oficinas", "educacion"],
     nseObjetivo: [40, 100],
     perfilCliente: "Adultos jóvenes que viven o trabajan a menos de 10 minutos, con picos antes y después del horario laboral.",
@@ -181,6 +201,7 @@ export const GIROS: Giro[] = [
     sinonimos: ["veterinaria", "veterinario", "clinica veterinaria", "estetica canina"],
     scian: "541941",
     claseDenue: ["veterinarios para mascotas"],
+    busquedaDenue: "veterinarios",
     generadores: ["comercio"],
     nseObjetivo: [35, 100],
     perfilCliente: "Hogares con mascota de la zona; la confianza y la cercanía pesan más que el precio.",
@@ -191,6 +212,7 @@ export const GIROS: Giro[] = [
     sinonimos: ["estetica", "barberia", "salon de belleza", "peluqueria", "uñas", "unas"],
     scian: "812110",
     claseDenue: ["salones y clinicas de belleza"],
+    busquedaDenue: "salones",
     generadores: ["oficinas", "comercio"],
     nseObjetivo: [0, 100],
     perfilCliente: "Clientes recurrentes que viven o trabajan cerca; se gana por recomendación.",
@@ -200,7 +222,8 @@ export const GIROS: Giro[] = [
     nombre: "Papelería",
     sinonimos: ["papeleria", "copias", "impresiones", "ciber"],
     scian: "465311",
-    claseDenue: ["papeleria"],
+    claseDenue: ["al por menor de articulos de papeleria"],
+    busquedaDenue: "papeleria",
     generadores: ["educacion", "oficinas", "gobierno"],
     nseObjetivo: [0, 80],
     perfilCliente: "Estudiantes y padres de familia, con temporada fuerte en el regreso a clases.",
@@ -211,6 +234,7 @@ export const GIROS: Giro[] = [
     sinonimos: ["dentista", "consultorio dental", "odontologo", "ortodoncia"],
     scian: "621211",
     claseDenue: ["consultorios dentales"],
+    busquedaDenue: "dentales",
     generadores: ["oficinas", "comercio"],
     nseObjetivo: [40, 100],
     perfilCliente: "Familias de la zona y personas que trabajan cerca, con citas agendadas.",
@@ -221,6 +245,7 @@ export const GIROS: Giro[] = [
     sinonimos: ["autolavado", "lavado de autos", "car wash"],
     scian: "811192",
     claseDenue: ["lavado y lubricado de automoviles"],
+    busquedaDenue: "lavado",
     generadores: ["comercio", "oficinas"],
     nseObjetivo: [40, 100],
     perfilCliente: "Hogares con auto propio; depende de que la gente tenga auto y del paso vehicular.",
@@ -271,4 +296,37 @@ export function tipoGenerador(claseActividad: string): TipoGenerador | null {
     if (coincideClase(claseActividad, def.claseDenue)) return tipo;
   }
   return null;
+}
+
+/** Palabras de las clases SCIAN que no sirven para buscar (aparecen en cientos de clases). */
+const PALABRAS_GENERICAS = new Set([
+  "comercio", "servicios", "servicio", "menor", "mayor", "sector", "privado", "publico", "excepto",
+  "similares", "otros", "otras", "productos", "articulos", "preparacion", "fabricacion", "elaboracion",
+  "alimentos", "restaurantes",
+]);
+
+/**
+ * El giro para una clase de actividad del DENUE. Si la clase es de uno de los 16 giros del catálogo,
+ * devuelve ese giro (con su calibración); si no, arma uno a partir de la clase.
+ * La búsqueda usa la palabra más larga y específica del nombre de la clase: el método Buscar del
+ * DENUE busca también en la clase, así que trae a todos los negocios de esa clase.
+ */
+export function giroParaClase(clase: string): Giro {
+  const existente = GIROS.find((g) => esCompetencia(g, clase));
+  if (existente) return existente;
+  const normal = normalizar(clase);
+  const palabras = normal.split(" ").filter((w) => w.length >= 5 && !PALABRAS_GENERICAS.has(w));
+  const palabra = [...palabras].sort((a, b) => b.length - a.length)[0] ?? normal.split(" ")[0] ?? "todos";
+  const corto = clase.split(",")[0]!.trim();
+  return {
+    id: `clase-${normal.replace(/ /g, "-").slice(0, 60)}`,
+    nombre: corto.length > 70 ? `${corto.slice(0, 67)}…` : corto,
+    sinonimos: [],
+    scian: "",
+    claseDenue: [normal],
+    busquedaDenue: palabra,
+    generadores: ["oficinas", "educacion", "salud", "comercio", "transporte"],
+    nseObjetivo: [0, 100],
+    perfilCliente: "Sherlok no tiene un perfil de cliente específico para esta actividad: revisa la competencia y el entorno.",
+  };
 }
