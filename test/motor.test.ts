@@ -126,3 +126,39 @@ describe("búsqueda por nombre de negocio", () => {
     expect(sin.competencia.cercanos.some((c) => c.nombre === "Café Uno")).toBe(false);
   });
 });
+
+describe("enlaces de Google Maps sin coordenadas (compartidos desde el teléfono)", () => {
+  const largo =
+    "https://maps.google.com/?q=Manos+de+Tierra.+Taller+de+cer%C3%A1mica,+Blvrd.+Interlomas+5,+Centro+Urbano,+San+Fernando,+52786+Mexico,+M%C3%A9x.&ftid=0x85d2:0xf124&entry=gps";
+
+  it("saca el texto del enlace y arma variantes de lo preciso a lo general", async () => {
+    const { textoDeEnlaceMaps } = await import("../src/domain/geo.js");
+    const { variantesDeDireccion, nombreDelLugar } = await import("../src/domain/direcciones.js");
+    const texto = textoDeEnlaceMaps(largo)!;
+    expect(texto).toBe("Manos de Tierra. Taller de cerámica, Blvrd. Interlomas 5, Centro Urbano, San Fernando, 52786 Mexico, Méx.");
+    expect(nombreDelLugar(texto)).toBe("Manos de Tierra. Taller de cerámica");
+    expect(variantesDeDireccion(texto).map((v) => v.texto)).toEqual([
+      texto,
+      "Boulevard Interlomas 5, Centro Urbano, San Fernando, 52786, Estado de México",
+      "Boulevard Interlomas 5, 52786",
+      "Boulevard Interlomas 5, 52786, Estado de México",
+      "52786, Estado de México",
+    ]);
+    expect(textoDeEnlaceMaps("https://www.google.com/maps/place/Parque+M%C3%A9xico/@19.41,-99.17,17z")).toBe("Parque México");
+    expect(textoDeEnlaceMaps("https://maps.google.com/?q=19.41,-99.17")).toBeNull();
+  });
+
+  it("resuelve el enlace corto con el texto y avisa si la ubicación es aproximada", async () => {
+    const consultas: string[] = [];
+    const geo = {
+      expandirEnlace: async () => largo,
+      direccionDe: async () => null,
+      // Solo encuentra el código postal (como pasa a veces con los buscadores gratuitos).
+      geocodificar: async (t: string) => (consultas.push(t), t.startsWith("52786") ? { ubicacion: { lat: 19.4029, lng: -99.2691 }, direccion: "52786, Huixquilucan" } : null),
+    };
+    const r = await resolverUbicacion({ texto: "https://maps.app.goo.gl/Lhc89bq6yocCBNZs7?g_st=ic" }, geo, true);
+    expect(r.ubicacion).toEqual({ lat: 19.4029, lng: -99.2691 });
+    expect(r.direccion).toBe("Manos de Tierra. Taller de cerámica (ubicación aproximada)");
+    expect(consultas).toHaveLength(5);
+  });
+});

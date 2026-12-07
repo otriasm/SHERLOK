@@ -1,4 +1,5 @@
-import { coordenadasDeEnlaceMaps, esEnlaceMaps, estaEnMexico, parsearCoordenadas, type LatLng } from "../domain/geo.js";
+import { nombreDelLugar, variantesDeDireccion } from "../domain/direcciones.js";
+import { coordenadasDeEnlaceMaps, esEnlaceMaps, estaEnMexico, parsearCoordenadas, textoDeEnlaceMaps, type LatLng } from "../domain/geo.js";
 import { ERRORES } from "../messages/catalog.js";
 import type { Geocodificador } from "../ports.js";
 
@@ -28,9 +29,23 @@ export async function resolverUbicacion(
 
     if (esEnlaceMaps(texto)) {
       ubicacion = coordenadasDeEnlaceMaps(texto);
+      let largo: string | null = null;
       if (!ubicacion) {
-        const largo = await geo.expandirEnlace(texto).catch(() => null);
+        largo = await geo.expandirEnlace(texto).catch(() => null);
         ubicacion = largo ? coordenadasDeEnlaceMaps(largo) : null;
+      }
+      // Los enlaces compartidos desde el teléfono ya no traen coordenadas, sino el nombre y la
+      // dirección del lugar: se buscan esos datos, de lo más preciso a lo más general.
+      if (!ubicacion && geocodificadorConfigurado) {
+        const consulta = textoDeEnlaceMaps(largo ?? texto);
+        if (consulta) {
+          const r = await geocodificarConRespaldo(consulta, geo);
+          if (r) {
+            ubicacion = r.ubicacion;
+            const nombre = nombreDelLugar(consulta);
+            direccion = `${nombre ?? r.direccion}${r.aproximada ? " (ubicación aproximada)" : ""}`;
+          }
+        }
       }
       if (!ubicacion) throw new ErrorUbicacion(ERRORES.enlaceSinCoordenadas);
     } else {
@@ -49,4 +64,16 @@ export async function resolverUbicacion(
   // Sin geocodificador queda null: el motor nombra la zona con la colonia de los negocios cercanos.
   direccion ??= await geo.direccionDe(ubicacion).catch(() => null);
   return { ubicacion, direccion };
+}
+
+/** Prueba variantes del texto (ver variantesDeDireccion) hasta encontrar el lugar en México. */
+export async function geocodificarConRespaldo(
+  texto: string,
+  geo: Geocodificador,
+): Promise<{ ubicacion: LatLng; direccion: string; aproximada: boolean } | null> {
+  for (const v of variantesDeDireccion(texto)) {
+    const r = await geo.geocodificar(v.texto).catch(() => null);
+    if (r && estaEnMexico(r.ubicacion)) return { ...r, aproximada: v.aproximada };
+  }
+  return null;
 }

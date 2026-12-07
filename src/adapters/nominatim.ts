@@ -35,6 +35,15 @@ export interface OpcionesNominatim {
   zonaPreferida?: [number, number, number, number] | null;
 }
 
+/** Política de Nominatim: como máximo 1 consulta por segundo. Se respeta entre consultas de esta instancia. */
+const PAUSA_MS = 1_100;
+let ultimaConsulta = 0;
+async function turno(): Promise<void> {
+  const espera = ultimaConsulta + PAUSA_MS - Date.now();
+  ultimaConsulta = Math.max(Date.now(), ultimaConsulta + PAUSA_MS);
+  if (espera > 0) await new Promise((r) => setTimeout(r, espera));
+}
+
 export const ZONA_METROPOLITANA_CDMX: [number, number, number, number] = [-99.45, 19.75, -98.85, 19.05];
 
 export class NominatimGeocodificador implements Geocodificador {
@@ -42,9 +51,11 @@ export class NominatimGeocodificador implements Geocodificador {
   private readonly base: string;
   private readonly userAgent: string;
   private readonly zona: [number, number, number, number] | null;
+  private readonly sinPausa: boolean;
 
   constructor(o: OpcionesNominatim = {}) {
     this.zona = o.zonaPreferida === undefined ? ZONA_METROPOLITANA_CDMX : o.zonaPreferida;
+    this.sinPausa = Boolean(o.fetch); // con un fetch de prueba no hace falta esperar
     this.fetchFn = o.fetch ?? fetch;
     this.base = o.base ?? "https://nominatim.openstreetmap.org";
     this.userAgent = o.userAgent ?? "sherlok-trias-lab/1.0 (buscador de ubicaciones)";
@@ -63,6 +74,7 @@ export class NominatimGeocodificador implements Geocodificador {
       limit: String(Math.min(Math.max(limite, 1), 10)),
       ...(this.zona ? { viewbox: this.zona.join(","), bounded: "0" } : {}),
     });
+    if (!this.sinPausa) await turno();
     const resp = await this.fetchFn(`${this.base}/search?${params}`, {
       headers: { "User-Agent": this.userAgent, Accept: "application/json" },
       signal: AbortSignal.timeout(10_000),

@@ -70,3 +70,20 @@ export function esEnlaceMaps(texto: string): boolean {
     texto.trim(),
   );
 }
+
+/**
+ * Texto de búsqueda de un enlace de Google Maps sin coordenadas: el parámetro q o query
+ * ("maps.google.com/?q=Nombre,+Calle+5,+...") o el nombre en /maps/place/Nombre/.
+ */
+export function textoDeEnlaceMaps(url: string): string | null {
+  let u: URL;
+  try {
+    u = new URL(url);
+  } catch {
+    return null;
+  }
+  const q = u.searchParams.get("q") ?? u.searchParams.get("query");
+  if (q && !/^-?\d+\.\d+\s*,\s*-?\d+\.\d+$/.test(q.trim())) return q.trim();
+  const lugar = u.pathname.match(/\/maps\/place\/([^/]+)/)?.[1];
+  return lugar ? decodeURIComponent(lugar.replace(/\+/g, " ")).trim() : null;
+}
