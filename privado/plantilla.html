@@ -157,7 +157,7 @@ tr:last-child td{border-bottom:0}
       <span class="eti">Tu buscador de ubicaciones</span>
       <h1>Investiga la zona <em>antes de firmar la renta.</em></h1>
       <p class="bajada solo-grande">Elige el giro y marca el punto. Sherlok consulta en vivo el directorio de negocios del INEGI, lo cruza con el Censo y te da el reporte completo.</p>
-      <p class="solo-grande" style="font-size:14px;color:var(--lav-400)">Busca por nombre: un parque, una plaza, un mercado, una estación o una calle. La población y el nivel socioeconómico están cargados para la Ciudad de México. En otras ciudades verás la competencia y el entorno.</p>
+      <p class="solo-grande" style="font-size:14px;color:var(--lav-400)">Busca por nombre: un parque, una plaza, un mercado, una estación o una calle. La población y el nivel socioeconómico están cargados para la Ciudad de México y el Estado de México. En otros estados verás la competencia y el entorno.</p>
     </div>
     <form class="card form" id="form" novalidate>
       <h3>Analiza una ubicación</h3>
@@ -462,7 +462,7 @@ function mostrar(d) {
       </dl>
       <p class="tenue" style="font-size:13px;margin:0">El análisis cuenta como competencia a los negocios con la misma actividad, sin contar a este.</p></section>` : ""}
     ${!d.calibrado ? `<p class="aviso-cdmx">Esta actividad no está entre los 16 giros calibrados: el puntaje usa escalas generales. Toma el veredicto como orientación y fíjate sobre todo en la competencia y el entorno.</p>` : ""}
-    ${d.fuera_de_cdmx ? `<p class="aviso-cdmx">Esta ubicación está fuera de la Ciudad de México: no hay datos de población cargados, así que el puntaje solo considera competencia y generadores de flujo.</p>` : ""}
+    ${d.fuera_de_cdmx ? `<p class="aviso-cdmx">Esta ubicación está fuera de la Ciudad de México y del Estado de México: no hay datos de población cargados, así que el puntaje solo considera competencia y generadores de flujo.</p>` : ""}
     <section class="card"><h2>Resumen</h2><p>${esc(d.resumen)}</p><div class="dos">
       <div><h3>Señales a favor</h3>${lista(d.favor, "No encontramos señales claras a favor con estos datos.")}</div>
       <div><h3>Riesgos</h3>${lista(d.riesgos, "No encontramos riesgos importantes. Aun así, visita la zona.")}</div></div></section>

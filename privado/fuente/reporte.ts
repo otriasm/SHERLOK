@@ -11,7 +11,8 @@
 // Variables de entorno en Netlify: DENUE_TOKEN y CLAVE_SHERLOK (secretas).
 
 import { createHash, timingSafeEqual } from "node:crypto";
-import agebs from "../../data/censo-09.json";
+import agebsCdmx from "../../data/censo-09.json";
+import agebsEdomex from "../../data/censo-15.json";
 import calibracion from "../../src/data/calibracion-cdmx.json";
 import { CensoEnMemoria, type AgebCenso } from "../../src/adapters/censo-json.js";
 import { buscarNegociosPorNombre, DenueDirectorio } from "../../src/adapters/denue.js";
@@ -31,7 +32,8 @@ declare const Netlify: { env: { get(k: string): string | undefined } } | undefin
 const env = (k: string): string | undefined =>
   (typeof Netlify !== "undefined" ? Netlify.env.get(k) : undefined) ?? process.env[k];
 
-const censo = new CensoEnMemoria(agebs as AgebCenso[]);
+// Censo 2020 por AGEB: Ciudad de México y Estado de México.
+const censo = new CensoEnMemoria([...(agebsCdmx as AgebCenso[]), ...(agebsEdomex as AgebCenso[])]);
 const geo = new NominatimGeocodificador({ userAgent: "sherlok-privado-trias-lab/1.0 (buscador privado de ubicaciones)" });
 
 /** Guarda lo que devolvió el DENUE para dibujar en el radar a toda la competencia a 2 km. */
